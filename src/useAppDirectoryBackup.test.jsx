@@ -87,6 +87,7 @@ it('bổ sung truyện đã lưu khi danh mục chính vẫn còn dữ liệu c�
   const { props, connect } = setup({
     'index.json': JSON.stringify({ metadata: [existing] }),
     'index.backup.json': JSON.stringify({ metadata: [existing, deleted] }),
+    'Truyện cũ': { 'Truyện cũ.json': JSON.stringify(existing) },
     'Truyện vừa lưu': { 'Truyện vừa lưu.json': JSON.stringify(saved) },
   });
   await connect();

@@ -16,7 +16,6 @@ import {
   writeLocalStringSafe,
 } from './storageSafe.js';
 import {
-  clearPersistedDirectoryHandle,
   isPersistedDirectoryHandleUsable,
   loadPersistedDirectoryHandle,
 } from './lib/directoryHandleStore.js';
@@ -311,8 +310,6 @@ export function useAppShellState() {
               restoredConnection = true;
               setDirHandle(storedHandle);
             }
-          } else {
-            await clearPersistedDirectoryHandle();
           }
         }
 

@@ -156,7 +156,7 @@ export async function isPersistedDirectoryHandleUsable(handle) {
   if (typeof handle.queryPermission !== 'function') return true;
 
   try {
-    const permission = await handle.queryPermission({ mode: 'readwrite' });
+    const permission = await handle.queryPermission({ mode: 'read' });
     return permission !== 'denied';
   } catch {
     return true;
