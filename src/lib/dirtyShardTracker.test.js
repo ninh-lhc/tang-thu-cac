@@ -124,4 +124,12 @@ describe('dirtyShardTracker', () => {
     clearDirtyShardKeys(snap);
     expect(isShardDirty('L', 'C')).toBe(true);
   });
+
+  it('preserves a second edit to the same shard during a write', () => {
+    markShardDirty('L', 'A');
+    const writing = snapshotDirtyShards();
+    markShardDirty('L', 'A');
+    clearDirtyShardKeys(writing);
+    expect(isShardDirty('L', 'A')).toBe(true);
+  });
 });

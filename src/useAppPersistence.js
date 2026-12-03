@@ -271,15 +271,12 @@ export function useAppPersistence({
   );
 
   const syncIndex = useCallback(
-    async (newMetadata, newConfig, dir, novelStatsOverride) => {
+    async (newMetadata, newConfig, dir, novelStatsOverride, templatesOverride) => {
       const novelStats =
         novelStatsOverride !== undefined && novelStatsOverride !== null
           ? novelStatsOverride
           : { ...novelStatsByIdRef.current };
-      const genreTabsTemplates =
-        genreTabsTemplatesRef?.current && typeof genreTabsTemplatesRef.current === 'object'
-          ? { ...genreTabsTemplatesRef.current }
-          : {};
+      const genreTabsTemplates = { ...(templatesOverride ?? genreTabsTemplatesRef?.current) };
       const payload = { metadata: newMetadata, config: newConfig, novelStats, genreTabsTemplates };
       if (!dir || dir === 'LOCAL_STORAGE') {
         try {
@@ -386,6 +383,7 @@ export function useAppPersistence({
 
       const immediate = Boolean(options?.immediate || options?.flush);
       const forceBackup = Boolean(options?.forceBackup);
+      const dirtyKeys = options.fullWrite ? new Set() : snapshotDirtyShards();
 
       // Checkpoint ngay — debounce chỉ trì hoãn ghi đĩa, không trì hoãn shadow.
       // Tab không giữ session lock thì không ghi đè WAL của tab đang sửa.
@@ -498,7 +496,6 @@ export function useAppPersistence({
         }
         const novelDir = await rootDir.getDirectoryHandle(folderName, { create: true });
         /** Snapshot dirty cho batch ghi — active set giữ key mới phát sinh trong lúc write (F-001). */
-        const dirtyKeys = snapshotDirtyShards();
         const shardPlan = buildShardWritePlan(
           novelToWrite.data || {},
           getShardState(novelDir).hashes,

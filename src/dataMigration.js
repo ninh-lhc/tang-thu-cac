@@ -297,9 +297,10 @@ export function migrateBackup(raw) {
     metadata: d.metadata,
     config: d.config,
     novelStats: d.novelStats,
+    genreTabsTemplates: d.genreTabsTemplates,
   });
   const novels = isObj(d.novels) ? d.novels : {};
-  const migratedNovels = {};
+  const migratedNovels = Object.create(null);
   for (const [id, nov] of Object.entries(novels)) {
     if (isObj(nov)) migratedNovels[id] = migrateNovel(nov);
   }
@@ -310,6 +311,7 @@ export function migrateBackup(raw) {
     metadata: index.metadata,
     config: index.config,
     novelStats: index.novelStats,
+    ...(isObj(d.genreTabsTemplates) ? { genreTabsTemplates: index.genreTabsTemplates } : {}),
     novels: migratedNovels,
   };
 }

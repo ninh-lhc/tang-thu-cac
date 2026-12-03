@@ -51,6 +51,10 @@ export async function writeBrowserRecord(key, value) {
   await access('records', 'readwrite', store => store.put(value, key));
 }
 
+export function listBrowserBackupKeys() {
+  return access('records', 'readonly', store => store.getAllKeys(IDBKeyRange.bound('TTC-daily-', 'TTC-daily-\uffff')));
+}
+
 export async function deleteBrowserRecord(key) {
   await access('records', 'readwrite', store => store.delete(key));
   localStorage.removeItem(key);

@@ -4644,6 +4644,7 @@ export const ModalSettings = ({
   dirHandle,
   dirName,
   onExportBackup,
+  dailyBackup,
   onExportIndexOnly,
   onImportBackup,
   onCleanupLegacyIndexFiles,
@@ -4952,14 +4953,23 @@ export const ModalSettings = ({
              <div className="h-px bg-slate-800 w-full"></div>
 
              <div>
-               <h3 className="text-sm font-bold text-blue-400 mb-3 uppercase tracking-widest flex items-center gap-2"><UploadCloud size={16}/> Mệnh Bàn Thủ Công</h3>
+               <h3 className="text-sm font-bold text-blue-400 mb-3 uppercase tracking-widest flex items-center gap-2"><UploadCloud size={16}/> Sao lưu thư viện</h3>
                <p className="text-slate-400 font-serif text-xs leading-relaxed mb-4">
-                 Xuất đầy đủ (mọi truyện + thống kê) hoặc chỉ index; nhập JSON để khôi phục.
+                 Khi ứng dụng mở, thư viện có truyện được sao lưu mỗi ngày một lần, giữ ba bản gần nhất.
+                 {dirHandle && dirHandle !== 'LOCAL_STORAGE'
+                   ? <> Bản sao tự động và thủ công được ghi vào <strong>{dirHandle.name}/backup</strong>. Để khôi phục, chọn file JSON trong thư mục này. Nếu lưu ảnh trong thư mục, hãy sao chép riêng cả thư mục ảnh.</>
+                   : ' Bản sao tự động nằm trong trình duyệt. Để khôi phục, tải bản sao rồi nhập file JSON.'}
                </p>
+               {dailyBackup?.error && <p role="status" className="text-amber-400 text-xs">{dailyBackup.error}</p>}
+               {dailyBackup?.names?.map(name => (
+                 <button type="button" key={name} className="block text-sm text-blue-400 underline mb-2" onClick={() => dailyBackup.download(name)}>
+                   Tải bản sao ngày {name.slice(10, 20)}
+                 </button>
+               ))}
                <div className="flex flex-col gap-2">
                   <div className="flex gap-2 flex-wrap">
                     <button type="button" onClick={onExportBackup} className="flex-1 min-w-[140px] py-3 bg-blue-900/30 hover:bg-blue-900/50 text-blue-400 border border-blue-800/50 rounded-xl font-bold flex items-center justify-center gap-2 text-sm">
-                       <Download size={16} /> Xuất backup đầy đủ
+                       <Download size={16} /> Sao lưu ngay
                     </button>
                     <button type="button" onClick={onExportIndexOnly} className="flex-1 min-w-[140px] py-3 bg-slate-800/80 hover:bg-slate-700 text-slate-300 border border-slate-600/50 rounded-xl font-bold flex items-center justify-center gap-2 text-sm">
                        <Download size={16} /> Chỉ xuất index

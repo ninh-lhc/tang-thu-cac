@@ -64,6 +64,7 @@ export function AppModalLayer({
   dirHandle,
   dirName,
   handleExportBackup,
+  dailyBackup,
   handleExportIndexOnly,
   handleImportBackup,
   handleCleanupLegacyIndexFiles,
@@ -303,6 +304,7 @@ export function AppModalLayer({
         dirHandle={dirHandle}
         dirName={dirName}
         onExportBackup={handleExportBackup}
+        dailyBackup={dailyBackup}
         onExportIndexOnly={handleExportIndexOnly}
         onImportBackup={handleImportBackup}
         onCleanupLegacyIndexFiles={handleCleanupLegacyIndexFiles}

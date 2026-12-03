@@ -5,7 +5,8 @@
 // Notes: keeps file-system side effects and import progress out of the main shell.
 // ==========================================
 
-import { useCallback, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { listDailyBackups, readDailyBackup, saveDailyBackup, writeFolderBackup } from './lib/storyDailyBackup.js';
 import { migrateIndex, migrateBackup, migrateNovel } from './dataMigration.js';
 import { clearPersistedDirectoryHandle, savePersistedDirectoryHandle } from './lib/directoryHandleStore.js';
 import { writeLocalStringSafe } from './storageSafe.js';
@@ -40,6 +41,7 @@ export function useAppDirectoryBackup({
   syncIndex,
   syncNovel,
   loadNovelData,
+  awaitNovelDiskIdle,
   resolveSafeTabsConfig,
   setDirHandle,
   setActiveNovelData,
@@ -219,39 +221,102 @@ export function useAppDirectoryBackup({
     syncIndex,
   ]);
 
-  const handleExportBackup = useCallback(async () => {
-    showToast('Dang chuan bi xuat menh ban backup...');
-    try {
-      const allData = {
-        backupVersion: 2,
-        exportedAt: new Date().toISOString(),
-        config: globalTabsConfig,
-        metadata: novelsMetadata,
-        novelStats: { ...novelStatsById },
-        novels: {},
-      };
+  const buildSnapshot = useCallback(async () => {
+    await awaitNovelDiskIdle?.();
+    const allData = {
+      backupVersion: 2,
+      exportedAt: new Date().toISOString(),
+      config: globalTabsConfig,
+      metadata: novelsMetadata,
+      novelStats: { ...novelStatsById },
+      novels: Object.create(null),
+      genreTabsTemplates: { ...genreTabsTemplatesRef.current },
+    };
 
-      for (const meta of novelsMetadata) {
-        const loaded = await loadNovelData(meta, dirHandle);
-        if (!loaded?.novel) throw new Error('Không đọc được truyện để sao lưu.');
-        allData.novels[meta.id] = loaded.novel;
+    for (const meta of novelsMetadata) {
+      const loaded = await loadNovelData(meta, dirHandle);
+      if (!loaded?.novel || loaded.novel.__partialData || loaded.integrityStatus === 'torn' || String(loaded.novel.id) !== String(meta.id)) {
+        throw new Error('Không đọc được đầy đủ dữ liệu truyện để sao lưu.');
       }
+      allData.novels[meta.id] = loaded.novel;
+    }
 
-      downloadJsonFile(
-        `TangThuCac_Backup_${new Date().toISOString().slice(0, 10)}.json`,
-        await portableBrowserSnapshot(allData)
-      );
-      showToast('Da xuat backup day du.');
+    return portableBrowserSnapshot(allData);
+  }, [awaitNovelDiskIdle, dirHandle, genreTabsTemplatesRef, globalTabsConfig, loadNovelData, novelStatsById, novelsMetadata]);
+
+  const latestBuild = useRef(buildSnapshot);
+  useEffect(() => { latestBuild.current = buildSnapshot; }, [buildSnapshot]);
+  const [history, setHistory] = useState(null);
+  const hasStories = Boolean(novelsMetadata?.length);
+  const importing = importProgress !== null;
+  useEffect(() => {
+    if (!dirHandle || importing) return;
+    let active = true;
+    let running = false;
+    async function refresh() {
+      if (!active || running) return;
+      running = true;
+      try {
+        const update = async () => {
+          if (!active) return;
+          const build = latestBuild.current;
+          const names = hasStories
+            ? await saveDailyBackup(dirHandle, build, () => active && build === latestBuild.current)
+            : await listDailyBackups(dirHandle);
+          if (active) setHistory({ root: dirHandle, names });
+        };
+        if (navigator.locks?.request) await navigator.locks.request('ttc-daily-backup', update);
+        else await update();
+      } catch {
+        if (active) setHistory(previous => ({
+          root: dirHandle, names: previous?.root === dirHandle ? previous.names : [],
+          error: 'Chưa hoàn tất sao lưu. Kiểm tra dung lượng và quyền truy cập. Ứng dụng sẽ tự thử lại.',
+        }));
+      } finally {
+        running = false;
+      }
+    }
+    const first = setTimeout(refresh, 5000);
+    const timer = setInterval(refresh, 5 * 60 * 1000);
+    return () => { active = false; clearTimeout(first); clearInterval(timer); };
+  }, [dirHandle, hasStories, importing]);
+
+  const dailyBackup = {
+    names: history?.root === dirHandle ? history?.names : [],
+    error: history?.root === dirHandle && history?.error,
+    async download(name) {
+      try {
+        const payload = await readDailyBackup(dirHandle, name);
+        if (!payload) throw new Error();
+        downloadJsonFile(name, payload);
+      } catch {
+        showToast('Không đọc được bản sao đã chọn.', 'error');
+      }
+    },
+  };
+
+  const handleExportBackup = useCallback(async () => {
+    try {
+      const payload = await buildSnapshot();
+      const filename = `TangThuCac_Backup_${payload.exportedAt.replace(/:/g, '-')}.json`;
+      if (dirHandle && dirHandle !== 'LOCAL_STORAGE') {
+        await writeFolderBackup(dirHandle, filename, payload);
+        showToast(`Đã lưu bản sao vào backup/${filename}`);
+      } else {
+        downloadJsonFile(filename, payload);
+        showToast('Đã xuất bản sao thư viện.');
+      }
     } catch {
       showToast('Loi khi xuat backup!', 'error');
     }
-  }, [dirHandle, globalTabsConfig, loadNovelData, novelStatsById, novelsMetadata, showToast]);
+  }, [buildSnapshot, dirHandle, showToast]);
 
   const handleExportIndexOnly = useCallback(async () => {
     try {
       downloadJsonFile(`TangThuCac_Index_${new Date().toISOString().slice(0, 10)}.json`, await portableBrowserSnapshot({
         backupVersion: 2,
         indexOnly: true,
+        genreTabsTemplates: { ...genreTabsTemplatesRef.current },
         exportedAt: new Date().toISOString(),
         config: globalTabsConfig,
         metadata: novelsMetadata,
@@ -261,7 +326,7 @@ export function useAppDirectoryBackup({
     } catch {
       showToast('Loi xuat index!', 'error');
     }
-  }, [globalTabsConfig, novelStatsById, novelsMetadata, showToast]);
+  }, [genreTabsTemplatesRef, globalTabsConfig, novelStatsById, novelsMetadata, showToast]);
 
   const handleImportBackup = useCallback((event) => {
     const file = event.target.files[0];
@@ -274,27 +339,29 @@ export function useAppDirectoryBackup({
       try {
         setImportProgress({ stage: 'Dang chuan hoa du lieu...', current: 0, total: 1 });
         const parsed = JSON.parse(loadEvent.target.result);
-        let backup = migrateBackup(parsed);
-
-        if (!(backup.metadata && backup.config)) {
+        if (!Array.isArray(parsed?.metadata) || !Array.isArray(parsed.config) ||
+            parsed.metadata.some(meta => !meta?.id)) {
           setImportProgress(null);
           showToast('File khong dung cau truc Tang Thu Cac.', 'error');
           return;
         }
+        const ids = new Set(parsed.metadata.map(meta => String(meta.id)));
+        if (ids.size !== parsed.metadata.length) throw new Error('Trùng mã truyện.');
+        const indexOnly = parsed.indexOnly === true ||
+          (parsed.backupVersion == null && !Object.hasOwn(parsed, 'novels'));
+        if (!indexOnly && (!parsed.novels || typeof parsed.novels !== 'object' ||
+            Array.isArray(parsed.novels) || Object.keys(parsed.novels).length !== ids.size ||
+            [...ids].some(id => !Object.hasOwn(parsed.novels, id) || String(parsed.novels[id]?.id) !== id))) {
+          throw new Error('Bản sao thiếu dữ liệu truyện.');
+        }
+        let backup = migrateBackup(parsed);
+        if (indexOnly) backup.novels = {};
 
         if (!dirHandle || dirHandle === 'LOCAL_STORAGE') {
           backup = await importBrowserImages(backup);
         }
         const safeConfig = resolveSafeTabsConfig(backup.config);
         const stats = backup.novelStats && typeof backup.novelStats === 'object' ? backup.novelStats : {};
-
-        setImportProgress({ stage: 'Dang ghi danh muc...', current: 0, total: 1 });
-        const indexResult = await syncIndex(backup.metadata, safeConfig, dirHandle, stats);
-        if (!indexResult?.ok) {
-          setImportProgress(null);
-          showToast('Khôi phục thất bại: không ghi được danh mục vào thư mục lưu.', 'error');
-          return;
-        }
 
         const novelEntries =
           backup.novels && typeof backup.novels === 'object' ? Object.entries(backup.novels) : [];
@@ -307,6 +374,7 @@ export function useAppDirectoryBackup({
           const novelResult = await syncNovel(novelEntries[i][1], dirHandle, {
             immediate: true,
             forceBackup: true,
+            fullWrite: true,
           });
           if (!novelResult?.ok) {
             setImportProgress(null);
@@ -318,8 +386,19 @@ export function useAppDirectoryBackup({
           }
         }
 
+        setImportProgress({ stage: 'Đang ghi danh mục...', current: 0, total: 1 });
+        const indexResult = await syncIndex(backup.metadata, safeConfig, dirHandle, stats, backup.genreTabsTemplates);
+        if (!indexResult?.ok) {
+          setImportProgress(null);
+          showToast('Khôi phục thất bại: không ghi được danh mục.', 'error');
+          return;
+        }
         setGlobalTabsConfig(safeConfig);
         setNovelsMetadata(backup.metadata);
+        if (backup.genreTabsTemplates) {
+          genreTabsTemplatesRef.current = backup.genreTabsTemplates;
+          setGenreTabsTemplates(backup.genreTabsTemplates);
+        }
         novelsMetadataRef.current = backup.metadata;
         novelStatsByIdRef.current = stats;
         setNovelStatsById(stats);
@@ -343,6 +422,8 @@ export function useAppDirectoryBackup({
   }, [
     dirHandle,
     novelStatsByIdRef,
+    setGenreTabsTemplates,
+    genreTabsTemplatesRef,
     novelsMetadataRef,
     resolveSafeTabsConfig,
     setGlobalTabsConfig,
@@ -354,6 +435,7 @@ export function useAppDirectoryBackup({
   ]);
 
   return {
+    dailyBackup,
     showConnectReminder,
     dismissConnectReminder,
     importProgress,

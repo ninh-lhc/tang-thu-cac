@@ -52,7 +52,7 @@ export function AppMainPane({
             <div className="mx-10 mt-6 mb-0 rounded-2xl border border-amber-700/40 bg-amber-900/20 px-5 py-4 text-sm text-amber-100 flex items-start justify-between gap-4">
               <div>
                 <p className="font-bold uppercase tracking-widest text-[11px] text-amber-300 mb-1">Nhắc nhở vận hành</p>
-                <p className="font-serif text-amber-100/90">Đã kết nối thư mục. Nên backup thư mục lưu trữ định kỳ (tuần/tháng), và thử restore trên bản sao trước khi cập nhật lớn.</p>
+                <p className="font-serif text-amber-100/90">Đã kết nối thư viện. Bạn có thể tải bản sao hằng ngày trong Cài đặt.</p>
               </div>
               <button
                 type="button"
