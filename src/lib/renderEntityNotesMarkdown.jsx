@@ -204,6 +204,7 @@ const withEntityNotesInlineOpts = (extra = {}) => ({
 const inlineOptsForContext = (context, extra = {}) =>
   withEntityNotesInlineOpts({
     wikiLinkOptOuts: Array.isArray(context?.wikiLinkOptOuts) ? context.wikiLinkOptOuts : [],
+    onOpenLocalImage: context?.onOpenLocalImage,
     ...extra,
   });
 
@@ -932,6 +933,7 @@ export function buildEntityNotesPreviewModel(
       onNavigate,
       selfEntityId,
       wikiLinkOptOuts,
+      onOpenLocalImage: options.onOpenLocalImage,
       activeNovelData: options.activeNovelData ?? null,
       tabsConfig: options.tabsConfig ?? options.activeNovelData?.tabsConfig ?? null,
     },
@@ -959,6 +961,7 @@ export const renderEntityNotesMarkdown = (
 ) =>
   buildEntityNotesPreviewModel(text, dirHandle, entityMap, linkRegex, onNavigate, selfEntityId, {
     wikiLinkOptOuts: Array.isArray(wikiLinkOptOuts) ? wikiLinkOptOuts : [],
+    onOpenLocalImage: previewContext?.onOpenLocalImage,
     activeNovelData: previewContext?.activeNovelData ?? null,
     tabsConfig: previewContext?.tabsConfig ?? previewContext?.activeNovelData?.tabsConfig ?? null,
   }).blocks;

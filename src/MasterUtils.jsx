@@ -1205,8 +1205,24 @@ export const processInline = (
           const alt = safeString(match[1]);
           const url = safeString(match[2]);
           if (url.startsWith('local_image:')) {
+            const image = (
+              <AsyncLocalImage thumbnail filename={url.replace('local_image:', '')} alt={alt} dirHandle={dirHandle} />
+            );
+            const open = inlineOptions?.onOpenLocalImage;
+            if (!open) return <React.Fragment key={i}>{image}</React.Fragment>;
             return (
-              <AsyncLocalImage key={i} filename={url.replace('local_image:', '')} alt={alt} dirHandle={dirHandle} />
+              <button
+                key={i}
+                type="button"
+                className="block max-w-full cursor-zoom-in"
+                title="Xem ảnh đầy đủ"
+                onClick={(event) => {
+                  event.stopPropagation();
+                  open(url);
+                }}
+              >
+                {image}
+              </button>
             );
           }
           return (

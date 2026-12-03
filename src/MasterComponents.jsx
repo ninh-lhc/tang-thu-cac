@@ -4810,15 +4810,11 @@ export const ModalSettings = ({
 
              <div>
                <h3 className="text-sm font-bold text-amber-500 mb-3 uppercase tracking-widest flex items-center gap-2"><FolderOpen size={16}/> Đồng Bộ Thư Mục</h3>
-               <p className="text-slate-400 font-serif text-xs leading-relaxed mb-4">Sử dụng File System Access API để kết nối trực tiếp với 1 Thư mục trên máy.</p>
+               <p className="text-slate-400 font-serif text-xs leading-relaxed mb-4">Mọi truyện được ghi vào một thư mục trên máy. Truyện còn trong trình duyệt sẽ được chuyển sang thư mục lúc kết nối.</p>
                <button onClick={() => { handleConnectFolder(); onClose(); }} className="w-full py-3 bg-slate-800 hover:bg-slate-700 text-white rounded-xl font-bold flex items-center justify-center gap-3">
                   <FolderOpen size={18} /> {dirHandle && dirHandle !== 'LOCAL_STORAGE' ? "Chọn Thư Mục Khác" : "Kết Nối Thư Mục"}
                </button>
-               <button type="button" onClick={() => { handleConnectFolder('browser'); onClose(); }} disabled={dirHandle === 'LOCAL_STORAGE'} className="tt-kbd-focus mt-2 w-full py-3 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold disabled:opacity-60">
-                 Dùng thư viện trong trình duyệt
-               </button>
-               <p className="mt-2 text-xs text-slate-400">Thư viện IndexedDB lưu truyện và ảnh gốc trong hồ sơ trình duyệt này. Xóa dữ liệu trang cũng sẽ xóa thư viện.</p>
-               {dirHandle && <div className="mt-3 text-center text-xs text-emerald-500 font-serif italic flex items-center justify-center gap-1.5"><Check size={14}/> Đang đồng bộ: {safeString(dirName)}</div>}
+               {dirHandle && dirHandle !== 'LOCAL_STORAGE' && <div className="mt-3 text-center text-xs text-emerald-500 font-serif italic flex items-center justify-center gap-1.5"><Check size={14}/> Đang đồng bộ: {safeString(dirName)}</div>}
              </div>
 
              <div className="h-px bg-slate-800 w-full"></div>
@@ -4960,7 +4956,7 @@ export const ModalSettings = ({
                  Khi ứng dụng mở, thư viện có truyện được sao lưu mỗi ngày một lần, giữ ba bản gần nhất.
                  {dirHandle && dirHandle !== 'LOCAL_STORAGE'
                    ? <> Bản sao tự động và thủ công được ghi vào <strong>{dirHandle.name}/backup</strong>. Để khôi phục, chọn file JSON trong thư mục này. Nếu lưu ảnh trong thư mục, hãy sao chép riêng cả thư mục ảnh.</>
-                   : ' Bản sao tự động nằm trong trình duyệt. Để khôi phục, tải bản sao rồi nhập file JSON.'}
+                   : ' Hãy kết nối thư mục trước. Bản sao được ghi trong thư mục đó.'}
                </p>
                {dailyBackup?.error && <p role="status" className="text-amber-400 text-xs">{dailyBackup.error}</p>}
                {dailyBackup?.names?.map(name => (

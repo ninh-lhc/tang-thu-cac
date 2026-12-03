@@ -1054,6 +1054,7 @@ export function AppCollectionSection({
                   statusTierLabelSet={statusTierLabelSet}
                   globalLinkRegex={globalLinkRegex}
                   onNavigate={handleNavigate}
+                  onOpenLocalImage={setLightboxSrc}
                   detailNotesMarkdown={detailNotesText}
                   entityFilterFields={entityFilterFields}
                   notesTabFieldBuckets={entityNotesTabFilterBuckets}

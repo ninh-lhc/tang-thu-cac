@@ -23,7 +23,6 @@ import {
   mergeBundledGenreTabsTemplatesInto,
   mergeGenreTabsTemplatesFromLocalStorage,
 } from './lib/genreTabsTemplateStore.js';
-import { readBrowserRecord } from './lib/browserLibraryStore.js';
 import { readNovelCatalog } from './lib/recoverNovelCatalog.js';
 import { hydrateTabsAutoSyncConfigs } from './lib/tabAutoSyncFieldMap.js';
 import { useToast } from './useToast.js';
@@ -42,14 +41,6 @@ function readGeminiApiKeys() {
 
   const legacyKey = readLocalString('tangthu_apikey', '');
   return legacyKey ? [legacyKey] : [];
-}
-
-function isEmbeddedPreview() {
-  try {
-    return typeof window !== 'undefined' && window.self !== window.top;
-  } catch {
-    return false;
-  }
 }
 
 export function useAppShellState() {
@@ -280,18 +271,13 @@ export function useAppShellState() {
       }
     };
 
-    const useBrowserLibrary = isEmbeddedPreview() || readLocalString('tangthu_storage_mode', '') === 'browser' || typeof window.showDirectoryPicker !== 'function';
+    const browserLibraryPending = readLocalString('tangthu_storage_mode', '') === 'browser';
     const run = async () => {
       let storedHandle = null;
       let restoredConnection = false;
       let hydratedFromDisk = false;
 
       try {
-        if (useBrowserLibrary) {
-          const { value } = await readBrowserRecord('tangthu_index');
-          if (!cancelled && value && applySnapshot(value, false)) setDirHandle('LOCAL_STORAGE');
-          return;
-        }
         const handleLoadPromise = loadPersistedDirectoryHandle();
         let handleMaybe = await withTimeout(handleLoadPromise, 2500);
         if (handleMaybe === null) handleMaybe = await handleLoadPromise;
@@ -315,11 +301,13 @@ export function useAppShellState() {
 
         if (!cancelled && !hydratedFromDisk) {
           loadShadowSnapshot();
+          if (browserLibraryPending) {
+            showToast('Truyện đang nằm trong trình duyệt. Kết nối một thư mục để chuyển chúng sang máy.', 'warning');
+          }
         }
       } catch (error) {
         console.warn('[TTC] Failed to restore directory connection:', error);
-        if (!cancelled && !useBrowserLibrary) loadShadowSnapshot();
-        if (!cancelled && useBrowserLibrary) showToast('Không thể mở thư viện trình duyệt.', 'error');
+        if (!cancelled) loadShadowSnapshot();
       } finally {
         clearTimeout(forceStopOverlayTimer);
         if (!cancelled) {

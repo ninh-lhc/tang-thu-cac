@@ -8,9 +8,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { listDailyBackups, readDailyBackup, saveDailyBackup, writeFolderBackup } from './lib/storyDailyBackup.js';
 import { migrateIndex, migrateBackup, migrateNovel } from './dataMigration.js';
-import { clearPersistedDirectoryHandle, savePersistedDirectoryHandle } from './lib/directoryHandleStore.js';
+import { savePersistedDirectoryHandle } from './lib/directoryHandleStore.js';
 import { writeLocalStringSafe } from './storageSafe.js';
-import { importBrowserImages, portableBrowserSnapshot, readBrowserRecord } from './lib/browserLibraryStore.js';
+import { portableBrowserSnapshot, readBrowserRecord, readBrowserImage, deleteBrowserRecord, writeBrowserRecord } from './lib/browserLibraryStore.js';
+import { moveBrowserOnlyNovelsIntoFolder } from './lib/browserLibraryToFolder.js';
 import { readNovelCatalog } from './lib/recoverNovelCatalog.js';
 import {
   mergeBundledGenreTabsTemplatesInto,
@@ -62,36 +63,33 @@ export function useAppDirectoryBackup({
     setShowConnectReminder(false);
   }, []);
 
-  const handleConnectFolder = useCallback(async (storageMode) => {
-    if (storageMode === 'browser' || window.self !== window.top || typeof window.showDirectoryPicker !== 'function') {
-      try {
-        const { value } = await readBrowserRecord('tangthu_index');
-        const index = migrateIndex(value || { metadata: [], config: [] });
-        const config = resolveSafeTabsConfig(index.config);
-        if (!value) {
-          const saved = await syncIndex([], config, 'LOCAL_STORAGE', {});
-          if (!saved?.ok) return;
-        }
-        await clearPersistedDirectoryHandle();
-        writeLocalStringSafe('tangthu_storage_mode', 'browser');
-        setActiveNovelData(null);
-        setActiveNovelDirHandle(null);
-        setNovelsMetadata(index.metadata);
-        novelsMetadataRef.current = index.metadata;
-        setGlobalTabsConfig(config);
-        const { next: templates } = mergeBundledGenreTabsTemplatesInto(
-          mergeGenreTabsTemplatesFromLocalStorage(index.genreTabsTemplates).next
-        );
-        genreTabsTemplatesRef.current = templates;
-        setGenreTabsTemplates(templates);
-        novelStatsByIdRef.current = index.novelStats || {};
-        setNovelStatsById(novelStatsByIdRef.current);
-        setDirHandle('LOCAL_STORAGE');
-        setShowConnectReminder(true);
-        showToast('Đã kết nối thư viện IndexedDB trong trình duyệt.');
-      } catch {
-        showToast('Không thể mở thư viện IndexedDB trong trình duyệt.', 'error');
+  const absorbBrowserLibrary = useCallback(async (pickedDirHandle, folderMetadata) => {
+    if (typeof indexedDB === 'undefined') return folderMetadata;
+    try {
+      const moved = await moveBrowserOnlyNovelsIntoFolder(pickedDirHandle, folderMetadata, {
+        readRecord: readBrowserRecord,
+        readImage: readBrowserImage,
+        writeNovel: (novel) => syncNovel(novel, pickedDirHandle, { immediate: true, forceBackup: true, fullWrite: true }),
+        deleteRecord: deleteBrowserRecord,
+        writeRecord: writeBrowserRecord,
+      });
+      if (moved.imported > 0) {
+        showToast(`Đã chuyển ${moved.imported} truyện từ trình duyệt vào thư mục.`);
       }
+      if (moved.failed > 0) {
+        showToast('Một số truyện trong trình duyệt chưa chuyển được. Kết nối lại thư mục để thử tiếp.', 'warning');
+      }
+      return moved.metadata;
+    } catch (error) {
+      console.warn('[TTC] Không chuyển được thư viện trình duyệt vào thư mục:', error);
+      showToast('Không chuyển được thư viện trình duyệt vào thư mục. Thư mục vẫn được kết nối.', 'warning');
+      return folderMetadata;
+    }
+  }, [showToast, syncNovel]);
+
+  const handleConnectFolder = useCallback(async () => {
+    if (typeof window.showDirectoryPicker !== 'function' || window.self !== window.top) {
+      showToast('Hãy mở Tàng Thư Các bằng Chrome hoặc Edge để kết nối thư mục trên máy.', 'error');
       return;
     }
 
@@ -145,13 +143,15 @@ export function useAppDirectoryBackup({
             );
             await indexWriter.close();
 
-            setNovelsMetadata(newMeta);
+            const metadata = await absorbBrowserLibrary(pickedDirHandle, newMeta);
+            setNovelsMetadata(metadata);
+            if (novelsMetadataRef) novelsMetadataRef.current = metadata;
             novelStatsByIdRef.current = {};
             setNovelStatsById({});
             setGlobalTabsConfig(safeConfig);
             setDirHandle(pickedDirHandle);
             await savePersistedDirectoryHandle(pickedDirHandle);
-        writeLocalStringSafe('tangthu_storage_mode', 'folder');
+            writeLocalStringSafe('tangthu_storage_mode', 'folder');
             setShowConnectReminder(true);
             setActiveNovelData(null);
             setActiveNovelDirHandle(null);
@@ -173,7 +173,9 @@ export function useAppDirectoryBackup({
         const { next: templates } = mergeBundledGenreTabsTemplatesInto(localTemplates.next);
         genreTabsTemplatesRef.current = templates;
         setGenreTabsTemplates(templates);
-        if (index.metadata) setNovelsMetadata(index.metadata);
+        const metadata = await absorbBrowserLibrary(pickedDirHandle, index.metadata || []);
+        if (index.metadata || metadata.length) setNovelsMetadata(metadata);
+        if (novelsMetadataRef) novelsMetadataRef.current = metadata;
         const safeConfig = resolveSafeTabsConfig(index.config);
         setGlobalTabsConfig(safeConfig);
         const stats = index.novelStats && typeof index.novelStats === 'object' ? index.novelStats : {};
@@ -186,8 +188,8 @@ export function useAppDirectoryBackup({
           novelStatsByIdRef.current = {};
         }
 
-        if (!Array.isArray(index.config) || index.config.length === 0) {
-          void syncIndex(index.metadata || [], safeConfig, pickedDirHandle, stats);
+        if (metadata.length !== (index.metadata || []).length || !Array.isArray(index.config) || index.config.length === 0) {
+          void syncIndex(metadata, safeConfig, pickedDirHandle, stats, templates);
         }
 
         setDirHandle(pickedDirHandle);
@@ -217,6 +219,7 @@ export function useAppDirectoryBackup({
     setGlobalTabsConfig,
     setNovelStatsById,
     setNovelsMetadata,
+    absorbBrowserLibrary,
     showToast,
     syncIndex,
   ]);
@@ -358,7 +361,9 @@ export function useAppDirectoryBackup({
         if (indexOnly) backup.novels = {};
 
         if (!dirHandle || dirHandle === 'LOCAL_STORAGE') {
-          backup = await importBrowserImages(backup);
+          setImportProgress(null);
+          showToast('Hãy kết nối thư mục trước khi nhập bản sao.', 'warning');
+          return;
         }
         const safeConfig = resolveSafeTabsConfig(backup.config);
         const stats = backup.novelStats && typeof backup.novelStats === 'object' ? backup.novelStats : {};

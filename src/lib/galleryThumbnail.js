@@ -30,7 +30,9 @@ export async function loadGalleryThumbnail({ read, write, original, active }) {
       bitmap?.close();
     }
   };
-  const result = pending.then(build);
+  const result = pending.then(() => new Promise((resolve) => {
+    setTimeout(() => resolve(build()), 0);
+  }));
   pending = result.then(() => {}, () => {});
   return result;
 }

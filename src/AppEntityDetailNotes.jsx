@@ -1010,6 +1010,7 @@ export const AppEntityDetailNotes = memo(function AppEntityDetailNotes({
   statusTierLabelSet = null,
   globalLinkRegex,
   onNavigate,
+  onOpenLocalImage = null,
   detailNotesMarkdown = '',
   entityFilterFields = [],
   notesTabFieldBuckets = [],
@@ -1193,8 +1194,21 @@ export const AppEntityDetailNotes = memo(function AppEntityDetailNotes({
     ],
   );
 
+  const notesHaveManyImages = useMemo(
+    () => (safeString(filteredNotesRead.text).match(/local_image:/g) || []).length > 8,
+    [filteredNotesRead.text]
+  );
+  const notesPaintKey = `${selectedEntity?.id || ''}:${detailProfileMode}:${memberNotesEditTarget?.id || ''}:${filteredNotesRead.text}`;
+  const [paintedNotesKey, setPaintedNotesKey] = useState('');
+  useEffect(() => {
+    if (!notesHaveManyImages || paintedNotesKey === notesPaintKey) return undefined;
+    const frame = requestAnimationFrame(() => setPaintedNotesKey(notesPaintKey));
+    return () => cancelAnimationFrame(frame);
+  }, [notesHaveManyImages, notesPaintKey, paintedNotesKey]);
+  const holdHeavyNotes = notesHaveManyImages && paintedNotesKey !== notesPaintKey;
+
   const readModeNotesPreviewBlocks = useMemo(() => {
-    if (!selectedEntity || filteredNotesRead.emptyMatch || isListCardEntity(selectedEntity)) return null;
+    if (holdHeavyNotes || !selectedEntity || filteredNotesRead.emptyMatch || isListCardEntity(selectedEntity)) return null;
     const canEditTable = !isEntityEditing && !isNotesFilterActive;
     return buildEntityNotesPreviewModel(
       filteredNotesRead.text,
@@ -1205,6 +1219,7 @@ export const AppEntityDetailNotes = memo(function AppEntityDetailNotes({
       selectedEntity.id,
       {
         wikiLinkOptOuts: readWikiLinkOptOuts(selectedEntity),
+        onOpenLocalImage,
         activeNovelData,
         onEditMarkdownTable: canEditTable ? setReadTableEditIndex : null,
         onChangeQueryNote: canEditTable && !isCurrentTimelineMode && !isMemberNotesEditing ? openEditedNote : null,
@@ -1216,6 +1231,7 @@ export const AppEntityDetailNotes = memo(function AppEntityDetailNotes({
     entityMap,
     filteredNotesRead.emptyMatch,
     filteredNotesRead.text,
+    holdHeavyNotes,
     globalLinkRegex,
     isCurrentTimelineMode,
     isEntityEditing,
@@ -1223,6 +1239,7 @@ export const AppEntityDetailNotes = memo(function AppEntityDetailNotes({
     isNotesFilterActive,
     openEditedNote,
     onNavigate,
+    onOpenLocalImage,
     selectedEntity,
   ]);
 
@@ -1712,7 +1729,11 @@ export const AppEntityDetailNotes = memo(function AppEntityDetailNotes({
                 Không có mục nào trong ghi chép khớp bộ lọc hiện tại.
               </p>
             ) : (
-              <div className="font-serif max-w-none min-h-[200px]">{readModeNotesPreviewBlocks}</div>
+              <div className="font-serif max-w-none min-h-[200px]">
+                {holdHeavyNotes ? (
+                  <p className="py-10 text-center text-sm italic text-slate-500">Đang mở ghi chép…</p>
+                ) : readModeNotesPreviewBlocks}
+              </div>
             )}
           </div>
         )}

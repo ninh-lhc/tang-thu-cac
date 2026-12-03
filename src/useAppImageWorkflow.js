@@ -6,7 +6,6 @@
 // ==========================================
 
 import { useCallback, useState } from 'react';
-import { saveBrowserImage } from './lib/browserLibraryStore.js';
 import { handleToolbarClick } from './MasterUtils.jsx';
 import {
   buildScopedImageFileName,
@@ -15,17 +14,7 @@ import {
 
 const DEFAULT_IMAGE_FORM = { url: '', alt: '', editorId: 'standard-editor' };
 
-async function pickImageFile(browserMode) {
-  if (browserMode) {
-    const input = document.createElement('input');
-    input.type = 'file';
-    input.accept = 'image/*';
-    return new Promise(resolve => {
-      input.onchange = () => resolve(input.files?.[0] || null);
-      input.oncancel = () => resolve(null);
-      input.click();
-    });
-  }
+async function pickImageFile() {
   const [handle] = await window.showOpenFilePicker({
     types: [{ description: 'Images', accept: { 'image/*': ['.png', '.gif', '.jpeg', '.jpg', '.webp'] } }],
     multiple: false,
@@ -77,7 +66,7 @@ export function useAppImageWorkflow({
   const handleImageDrop = useCallback(async (event, editorId = 'standard-editor', fileNameOptions = null) => {
     event.preventDefault();
     if (!isEditingMode && !isEntityEditing) return;
-    if (!dirHandle) {
+    if (!dirHandle || dirHandle === 'LOCAL_STORAGE') {
       showToast('Vui long ket noi thu muc truoc de luu anh!', 'warning');
       return;
     }
@@ -87,18 +76,6 @@ export function useAppImageWorkflow({
 
     setIsUploading(true);
     try {
-      if (dirHandle === 'LOCAL_STORAGE') {
-        const imageRef = await saveBrowserImage(file);
-        insertImageMarkdown({
-          handleToolbarClick,
-          editorId,
-          altText: file.name,
-          imageUrl: imageRef,
-        });
-        showToast('Đã lưu ảnh gốc trong trình duyệt.');
-        return;
-      }
-
       const fileName = await buildImageFileName(currentContextDirHandle, file, fileNameOptions || {});
       await saveImageToImagesDir(currentContextDirHandle, file, fileName);
       insertImageMarkdown({
@@ -123,7 +100,7 @@ export function useAppImageWorkflow({
 
   const handleAvatarDrop = useCallback(async (event, setAvatarCallback) => {
     event.preventDefault();
-    if (!dirHandle) {
+    if (!dirHandle || dirHandle === 'LOCAL_STORAGE') {
       showToast('Vui long ket noi thu muc truoc de tai anh local!', 'warning');
       return;
     }
@@ -133,13 +110,6 @@ export function useAppImageWorkflow({
 
     setIsUploading(true);
     try {
-      if (dirHandle === 'LOCAL_STORAGE') {
-        const imageRef = await saveBrowserImage(file);
-        setAvatarCallback(imageRef);
-        showToast('Đã lưu ảnh đại diện trong trình duyệt.');
-        return;
-      }
-
       const fileName = `avatar-${Date.now()}-${file.name.replace(/[^a-zA-Z0-9.-]/g, '_')}`;
       await saveImageToImagesDir(currentContextDirHandle, file, fileName);
       setAvatarCallback(`local_image:${fileName}`);
@@ -152,18 +122,16 @@ export function useAppImageWorkflow({
   }, [currentContextDirHandle, dirHandle, showToast]);
 
   const handlePickCoverImage = useCallback(async (setAvatarCallback) => {
+    if (!dirHandle || dirHandle === 'LOCAL_STORAGE') {
+      showToast('Vui long ket noi thu muc truoc de luu anh!', 'warning');
+      return;
+    }
     try {
-      const file = await pickImageFile(!dirHandle || dirHandle === 'LOCAL_STORAGE');
+      const file = await pickImageFile();
       if (!file) return;
 
       setIsUploading(true);
       try {
-        if (!dirHandle || dirHandle === 'LOCAL_STORAGE') {
-          const imageRef = await saveBrowserImage(file);
-          setAvatarCallback(imageRef);
-          return;
-        }
-
         const ext = file.name.split('.').pop().replace(/[^a-zA-Z0-9]/g, '') || 'jpg';
         const fileName = `cover-${Date.now()}.${ext}`;
         await saveImageToImagesDir(dirHandle, file, fileName);
@@ -179,28 +147,16 @@ export function useAppImageWorkflow({
   }, [dirHandle, showToast]);
 
   const handlePickLocalImage = useCallback(async (setAvatarCallback, editorId = null, filePrefixOrOptions = 'img') => {
+    if (!dirHandle || dirHandle === 'LOCAL_STORAGE') {
+      showToast('Vui long ket noi thu muc truoc de luu anh!', 'warning');
+      return;
+    }
     try {
-      const file = await pickImageFile(!dirHandle || dirHandle === 'LOCAL_STORAGE');
+      const file = await pickImageFile();
       if (!file) return;
 
       setIsUploading(true);
       try {
-        if (!dirHandle || dirHandle === 'LOCAL_STORAGE') {
-          const imageRef = await saveBrowserImage(file);
-          if (editorId) {
-            insertImageMarkdown({
-              handleToolbarClick,
-              editorId,
-              altText: file.name,
-              imageUrl: imageRef,
-            });
-          } else if (setAvatarCallback) {
-            setAvatarCallback(imageRef);
-          }
-          showToast('Đã lưu ảnh gốc trong trình duyệt.');
-          return;
-        }
-
         const fileNameOptions =
           typeof filePrefixOrOptions === 'string'
             ? { filePrefix: filePrefixOrOptions }

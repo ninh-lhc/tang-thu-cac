@@ -34,6 +34,16 @@ export function AppModalEntityMemberProfile({
 }) {
   const isOpen = Boolean(profile?.member);
   const trapRef = useFocusTrap(isOpen);
+  const memberNotes = safeString(shownProfile?.notes != null ? shownProfile.notes : profile?.member?.info);
+  const memberNotesHaveManyImages = (memberNotes.match(/local_image:/g) || []).length > 8;
+  const memberNotesKey = `${profile?.memberId || profile?.member?.id || ''}:${notesMode}:${memberNotes}`;
+  const [paintedMemberNotesKey, setPaintedMemberNotesKey] = React.useState('');
+  React.useEffect(() => {
+    if (!isOpen || !memberNotesHaveManyImages || paintedMemberNotesKey === memberNotesKey) return undefined;
+    const frame = requestAnimationFrame(() => setPaintedMemberNotesKey(memberNotesKey));
+    return () => cancelAnimationFrame(frame);
+  }, [isOpen, memberNotesHaveManyImages, memberNotesKey, paintedMemberNotesKey]);
+  const holdMemberNotes = isOpen && memberNotesHaveManyImages && paintedMemberNotesKey !== memberNotesKey;
   React.useEffect(() => {
     if (!isOpen) return undefined;
     const onKeyDown = (event) => {
@@ -86,6 +96,7 @@ export function AppModalEntityMemberProfile({
               >
                 {avatar.startsWith('local_image:') ? (
                   <AsyncLocalImage
+                    thumbnail
                     filename={avatar.replace('local_image:', '')}
                     alt=""
                     dirHandle={currentContextDirHandle}
@@ -224,7 +235,9 @@ export function AppModalEntityMemberProfile({
               </div>
             )}
             <div className="min-h-[min(60vh,520px)] rounded-xl border border-slate-800 bg-slate-900/45 p-4 sm:p-6">
-              {notes.trim()
+              {holdMemberNotes ? (
+              <p className="py-16 text-center font-serif text-sm italic text-slate-500">Đang mở ghi chép…</p>
+            ) : notes.trim()
                 ? (
                   <div className="font-serif prose prose-invert max-w-none min-h-[200px] animate-fade-in">
                     {renderEntityNotesMarkdown(
@@ -234,7 +247,8 @@ export function AppModalEntityMemberProfile({
                       linkRegex,
                       onNavigate,
                       parentEntity?.id || null,
-                      readWikiLinkOptOuts(member)
+                      readWikiLinkOptOuts(member),
+                      { onOpenLocalImage: onOpenAvatar }
                     )}
                   </div>
                 )
