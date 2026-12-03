@@ -397,6 +397,8 @@ function renderBlocksFromLines(lines, context, options = {}) {
     compact = false,
     onJumpToLine = null,
     onEditMarkdownTable = null,
+    sourceLines = lines,
+    onReplaceSourceLines = null,
     skipHeadingCountScan = false,
     headingCountsByLine: headingCountsInjected = null,
   } = options;
@@ -530,10 +532,17 @@ function renderBlocksFromLines(lines, context, options = {}) {
       }
       const jumpProps = buildJumpProps(startIndex + 1);
       if (fenceLang === 'ttc-query') {
+        const bodyStart = startIndex + 1;
+        const bodyEnd = bodyStart + fenceLines.length;
+        const source = sourceLines.slice(bodyStart, bodyEnd).join('\n').replace(/\r$/gm, '');
         blocks.push(
           <div key={`${baseKey}-ttc-query-${startIndex}`} {...jumpProps} className={mergeClassName(jumpProps, '')}>
             <TtcQueryPreviewBlock
-              source={fenceLines.join('\n')}
+              key={`${selfEntityId}-${source}`}
+              source={source}
+              onApplySource={onReplaceSourceLines && bodyEnd < lines.length
+                ? (next) => onReplaceSourceLines(bodyStart, bodyEnd, next.split('\n'))
+                : null}
               activeNovelData={context.activeNovelData ?? null}
               tabsConfig={context.tabsConfig ?? null}
               renderContext={context}
@@ -691,6 +700,12 @@ function renderBlocksFromLines(lines, context, options = {}) {
           compact: true,
           usedAnchors,
           skipHeadingCountScan: true,
+          sourceLines: sourceLines.slice(startIndex + 1, lineIndex).map((line) => line.replace(/^\s*>[ \t]?/, '')),
+          onReplaceSourceLines: onReplaceSourceLines && ((start, end, replacement) => {
+            const offset = startIndex + 1;
+            const prefix = sourceLines[offset + start - 1].match(/^\s*>[ \t]?/)?.[0] ?? '> ';
+            onReplaceSourceLines(offset + start, offset + end, replacement.map((line) => prefix + line));
+          }),
         });
         blocks.push(
           <section
@@ -906,8 +921,10 @@ export function buildEntityNotesPreviewModel(
   const wikiLinkOptOuts = Array.isArray(options.wikiLinkOptOuts) ? options.wikiLinkOptOuts : [];
   // Che trên toàn văn trước khi cắt list/field/[[link]] — mảnh còn lại làm lệch before/after của opt-out.
   const shieldedText = shieldPlainWikiOptOutSpans(text, wikiLinkOptOuts);
+  const lines = shieldedText.split(/\r?\n/);
+  const sourceLines = shieldedText === text && !text.includes('\r') ? lines : text.split('\n');
   return renderBlocksFromLines(
-    shieldedText.split('\n'),
+    lines,
     {
       dirHandle,
       lookup,
@@ -918,7 +935,15 @@ export function buildEntityNotesPreviewModel(
       activeNovelData: options.activeNovelData ?? null,
       tabsConfig: options.tabsConfig ?? options.activeNovelData?.tabsConfig ?? null,
     },
-    { baseKey: 'entity-notes', collectToc: true, usedAnchors: new Set(), ...options }
+    {
+      baseKey: 'entity-notes', collectToc: true, usedAnchors: new Set(), ...options, sourceLines,
+      onReplaceSourceLines: options.onChangeQueryNote && ((start, end, replacement) => {
+        const cr = sourceLines[start - 1].endsWith('\r') ? '\r' : '';
+        options.onChangeQueryNote([
+          ...sourceLines.slice(0, start), ...replacement.map((line) => line + cr), ...sourceLines.slice(end),
+        ].join('\n'));
+      }),
+    }
   );
 }
 

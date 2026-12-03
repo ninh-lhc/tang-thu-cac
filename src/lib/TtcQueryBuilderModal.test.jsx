@@ -19,7 +19,7 @@ describe('TtcQueryBuilderModal', () => {
     expect(footer).toBeTruthy();
     expect(body).toBeTruthy();
     expect(dialog).toBeTruthy();
-    expect(document.body.querySelector('#ttc-query-builder-title')?.textContent).toContain('Tạo bảng dữ liệu');
+    expect(document.body.querySelector('#ttc-query-builder-title')?.textContent).toBe('Chèn bảng động');
   });
 
   it('inserts a ttc-query markdown block', () => {

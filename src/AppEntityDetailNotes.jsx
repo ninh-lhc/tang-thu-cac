@@ -867,7 +867,7 @@ const EntityNotesEditSession = memo(function EntityNotesEditSession({
             className="px-3 py-1.5 rounded-lg text-xs font-bold flex-shrink-0 transition-colors flex items-center gap-1.5 bg-violet-950/40 text-violet-200 border border-violet-700/40 hover:bg-violet-900/40"
             title="Chèn bảng dữ liệu động (ttc-query)"
           >
-            <Table2 size={12} /> Tạo bảng
+            <Table2 size={12} /> Chèn bảng động
           </button>
           <button
             type="button"
@@ -892,7 +892,10 @@ const EntityNotesEditSession = memo(function EntityNotesEditSession({
             initialNhoId={activeTabNho}
             onClose={() => setQueryBuilderOpen(false)}
             onInsert={(markdown) => {
-              handleToolbarInsertText(`${markdown}\n\n`, 'entity-info-editor', onEditorContentChange);
+              const editor = textareaRef.current;
+              const before = editor?.value.slice(0, editor.selectionStart);
+              const prefix = before && !before.endsWith('\n') ? '\n' : '';
+              handleToolbarInsertText(`${prefix}${markdown}\n\n`, 'entity-info-editor', onEditorContentChange);
               setQueryBuilderOpen(false);
               setIsSplitPreview(true);
             }}
@@ -958,6 +961,7 @@ const EntityNotesEditSession = memo(function EntityNotesEditSession({
               onJumpToAnchor={(item) => jumpToEditorLine(item.line)}
               onJumpToLine={jumpToEditorLine}
               onEditMarkdownTable={setTableEditIndex}
+              onChangeQueryNote={debouncedMarkdownPreview === notesEdit.text ? syncDraftAndPreview : null}
               className="h-full min-h-0 w-1/2 overflow-y-auto overscroll-contain custom-scrollbar border-l border-slate-700 pl-4 font-serif"
             />
           )}
@@ -1164,6 +1168,13 @@ export const AppEntityDetailNotes = memo(function AppEntityDetailNotes({
     return getMarkdownTableBlockByIndex(safeString(detailNotesMarkdown), readTableEditIndex)?.block ?? null;
   }, [detailNotesMarkdown, isEntityEditing, readTableEditIndex]);
 
+  const openEditedNote = useCallback((next) => {
+    setEditInfoBootstrap(next);
+    setLivePreviewText(next);
+    setDebouncedMarkdownPreview(next);
+    setIsEntityEditing(true);
+  }, [setLivePreviewText, setDebouncedMarkdownPreview, setIsEntityEditing]);
+
   const handleReadModeTableApply = useCallback(
     (replacementMarkdown) => {
       if (readTableEditIndex == null) return;
@@ -1172,18 +1183,13 @@ export const AppEntityDetailNotes = memo(function AppEntityDetailNotes({
         readTableEditIndex,
         replacementMarkdown,
       );
-      setEditInfoBootstrap(next);
       setReadTableEditIndex(null);
-      setLivePreviewText(next);
-      setDebouncedMarkdownPreview(next);
-      setIsEntityEditing(true);
+      openEditedNote(next);
     },
     [
       detailNotesMarkdown,
       readTableEditIndex,
-      setDebouncedMarkdownPreview,
-      setIsEntityEditing,
-      setLivePreviewText,
+      openEditedNote,
     ],
   );
 
@@ -1201,6 +1207,7 @@ export const AppEntityDetailNotes = memo(function AppEntityDetailNotes({
         wikiLinkOptOuts: readWikiLinkOptOuts(selectedEntity),
         activeNovelData,
         onEditMarkdownTable: canEditTable ? setReadTableEditIndex : null,
+        onChangeQueryNote: canEditTable && !isCurrentTimelineMode && !isMemberNotesEditing ? openEditedNote : null,
       },
     ).blocks;
   }, [
@@ -1210,8 +1217,11 @@ export const AppEntityDetailNotes = memo(function AppEntityDetailNotes({
     filteredNotesRead.emptyMatch,
     filteredNotesRead.text,
     globalLinkRegex,
+    isCurrentTimelineMode,
     isEntityEditing,
+    isMemberNotesEditing,
     isNotesFilterActive,
+    openEditedNote,
     onNavigate,
     selectedEntity,
   ]);

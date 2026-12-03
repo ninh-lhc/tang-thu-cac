@@ -10,8 +10,10 @@ import {
   compileTtcQueryMarkdown,
   listTtcQueryFieldOptions,
   listTtcQueryScopes,
+  restoreTtcQueryDraft,
   ttcFieldGroupTitle,
 } from './ttcQueryBuilder.js';
+import { useFocusTrap } from './useFocusTrap.js';
 
 const emptyFilter = () => ({ field: 'entity', op: 'contains', value: '' });
 const PREVIEW_CAP = 20;
@@ -100,34 +102,46 @@ export function TtcQueryBuilderModal({
   activeNovelData,
   initialLonId = '',
   initialNhoId = '',
+  existingQuery = null,
+  originalSource = '',
+  onApply,
   onClose,
   onInsert,
 }) {
   const scopes = useMemo(() => listTtcQueryScopes(activeNovelData), [activeNovelData]);
-  const [scopeId, setScopeId] = useState(() => initialScopeId(scopes, initialLonId, initialNhoId));
+  const [initial] = useState(() => existingQuery ? restoreTtcQueryDraft(existingQuery, scopes) : {
+    scopeId: initialScopeId(scopes, initialLonId, initialNhoId),
+    columns: ['entity'], filters: [], sortField: 'entity', sortDir: 'asc', limit: 50,
+  });
+  const dialogRef = useFocusTrap(true);
+  const [scopeId, setScopeId] = useState(initial.scopeId);
   const scope = scopes.find((item) => item.id === scopeId) || scopes[0];
-  const fields = useMemo(
+  const scopedFields = useMemo(
     () => listTtcQueryFieldOptions(activeNovelData, scope),
     [activeNovelData, scope],
   );
-  const [columns, setColumns] = useState(['entity']);
-  const [filters, setFilters] = useState([]);
-  const [sortField, setSortField] = useState('entity');
-  const [sortDir, setSortDir] = useState('asc');
-  const [limit, setLimit] = useState(50);
+  const [columns, setColumns] = useState(initial.columns);
+  const [filters, setFilters] = useState(initial.filters);
+  const [sortField, setSortField] = useState(initial.sortField);
+  const [sortDir, setSortDir] = useState(initial.sortDir);
+  const [limit, setLimit] = useState(initial.limit);
+  const referencedIds = new Set([...columns, ...filters.map((f) => f.field), sortField].filter(Boolean));
+  scopedFields.forEach((field) => referencedIds.delete(field.id));
+  const fields = [...scopedFields, ...Array.from(referencedIds, (id) => ({ id, label: id, group: 'advanced' }))];
   const [fieldQuery, setFieldQuery] = useState('');
 
   const compiled = useMemo(
     () =>
       compileTtcQueryMarkdown({
+        view: existingQuery?.view,
         scope,
         columns,
         filters,
         sortField,
         sortDir,
         limit,
-      }),
-    [scope, columns, filters, sortField, sortDir, limit],
+      }, originalSource),
+    [scope, columns, filters, sortField, sortDir, limit, existingQuery, originalSource],
   );
 
   const preview = useMemo(() => {
@@ -145,6 +159,10 @@ export function TtcQueryBuilderModal({
     if (!q) return true;
     return field.label.toLowerCase().includes(q) || field.id.toLowerCase().includes(q);
   });
+
+  const changeFilter = (index, patch) => setFilters((rows) =>
+    rows.map((row, i) => i === index ? { ...row, source: undefined, ...patch } : row),
+  );
 
   const toggleColumn = (id) => {
     setColumns((current) =>
@@ -173,11 +191,23 @@ export function TtcQueryBuilderModal({
     <div
       className="fixed inset-0 z-[var(--z-modal-system)] flex items-stretch justify-center bg-slate-950/70 p-[4vh_4vw]"
       role="presentation"
+      onClick={(event) => event.stopPropagation()}
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) onClose();
       }}
     >
       <div
+        ref={dialogRef}
+        onKeyDown={(event) => {
+          if (event.key === 'Escape') {
+            event.preventDefault();
+            event.stopPropagation();
+            onClose();
+          } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+            event.preventDefault();
+            event.stopPropagation();
+          }
+        }}
         role="dialog"
         aria-modal="true"
         aria-labelledby="ttc-query-builder-title"
@@ -187,10 +217,10 @@ export function TtcQueryBuilderModal({
         <header className="ttc-query-builder-header flex shrink-0 items-center justify-between border-b border-slate-800 px-4 py-3">
           <div>
             <h2 id="ttc-query-builder-title" className="text-sm font-bold text-slate-100">
-              Tạo bảng dữ liệu
+              {existingQuery ? 'Chỉnh sửa bảng động' : 'Chèn bảng động'}
             </h2>
             <p className="text-[11px] text-slate-500">
-              Chèn block ttc-query — kết quả cập nhật theo truyện đang mở.
+              Kết quả cập nhật theo dữ liệu của truyện đang mở.
             </p>
           </div>
           <button
@@ -281,9 +311,7 @@ export function TtcQueryBuilderModal({
                 <select
                   aria-label={`Field lọc ${index + 1}`}
                   value={filter.field}
-                  onChange={(e) =>
-                    setFilters((rows) => rows.map((row, i) => (i === index ? { ...row, field: e.target.value } : row)))
-                  }
+                  onChange={(e) => changeFilter(index, { field: e.target.value })}
                   className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1"
                 >
                   {fields.map((field) => (
@@ -295,9 +323,7 @@ export function TtcQueryBuilderModal({
                 <select
                   aria-label={`Toán tử lọc ${index + 1}`}
                   value={filter.op}
-                  onChange={(e) =>
-                    setFilters((rows) => rows.map((row, i) => (i === index ? { ...row, op: e.target.value } : row)))
-                  }
+                  onChange={(e) => changeFilter(index, { op: e.target.value })}
                   className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1"
                 >
                   {TTC_BUILDER_OPS.map((op) => (
@@ -311,10 +337,8 @@ export function TtcQueryBuilderModal({
                 ) : (
                   <input
                     aria-label={`Giá trị lọc ${index + 1}`}
-                    value={filter.value}
-                    onChange={(e) =>
-                      setFilters((rows) => rows.map((row, i) => (i === index ? { ...row, value: e.target.value } : row)))
-                    }
+                    value={String(filter.value ?? '')}
+                    onChange={(e) => changeFilter(index, { value: e.target.value })}
                     className="rounded-lg border border-slate-700 bg-slate-900 px-2 py-1"
                     placeholder="Giá trị"
                   />
@@ -437,10 +461,13 @@ export function TtcQueryBuilderModal({
           <button
             type="button"
             disabled={insertDisabled}
-            onClick={() => !insertDisabled && onInsert(compiled.markdown)}
+            onClick={() => {
+              if (existingQuery) onApply(compiled.source);
+              else onInsert(compiled.markdown);
+            }}
             className="rounded-xl bg-violet-600 px-3 py-2 text-xs font-bold text-white disabled:opacity-40"
           >
-            Chèn bảng động
+            {existingQuery ? 'Áp dụng' : 'Chèn bảng động'}
           </button>
         </footer>
       </div>

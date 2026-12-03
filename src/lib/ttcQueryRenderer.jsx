@@ -1,9 +1,12 @@
 /**
  * Render kết quả block ```ttc-query trong preview ghi chép.
  */
-import React, { memo, useMemo } from 'react';
+import React, { memo, useMemo, useState } from 'react';
+import { PencilLine } from 'lucide-react';
 import { safeString, processInline } from '../MasterUtils.jsx';
-import { runTtcQueryFromSource } from './ttcQueryEngine.js';
+import { executeTtcQuery } from './ttcQueryEngine.js';
+import { parseTtcQuery } from './ttcQueryParser.js';
+import { TtcQueryBuilderModal } from './TtcQueryBuilderModal.jsx';
 
 const TABLE_ALIGN_CLASS = {
   left: 'text-left',
@@ -97,21 +100,7 @@ function TtcQueryList({ result, context, baseKey }) {
   );
 }
 
-export const TtcQueryPreviewBlock = memo(function TtcQueryPreviewBlock({
-  source,
-  activeNovelData,
-  tabsConfig = null,
-  renderContext,
-  baseKey = 'ttc-query',
-}) {
-  const result = useMemo(
-    () =>
-      runTtcQueryFromSource(source, activeNovelData, {
-        tabsConfig: tabsConfig ?? activeNovelData?.tabsConfig ?? null,
-      }),
-    [source, activeNovelData, tabsConfig],
-  );
-
+function TtcQueryResult({ result, renderContext, baseKey }) {
   if (!result.ok) {
     return (
       <div
@@ -150,5 +139,42 @@ export const TtcQueryPreviewBlock = memo(function TtcQueryPreviewBlock({
         <p className="mb-4 text-[11px] text-slate-500 font-serif">{result.notice}</p>
       )}
     </div>
+  );
+}
+
+export const TtcQueryPreviewBlock = memo(function TtcQueryPreviewBlock({
+  source, activeNovelData, tabsConfig = null, renderContext, baseKey = 'ttc-query', onApplySource,
+}) {
+  const [editing, setEditing] = useState(false);
+  const parsed = useMemo(() => parseTtcQuery(source, { keepFilterSource: true }), [source]);
+  const result = useMemo(
+    () => parsed.ok ? executeTtcQuery(activeNovelData, parsed.query, { tabsConfig }) : parsed,
+    [parsed, activeNovelData, tabsConfig],
+  );
+  return (
+    <>
+      {onApplySource && parsed.ok && (
+        <div className="flex justify-end">
+          <button type="button"
+            className="tt-kbd-focus inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-xs text-violet-300 hover:bg-violet-950/50"
+            onClick={(event) => { event.stopPropagation(); setEditing(true); }}>
+            <PencilLine size={14} aria-hidden /> Chỉnh sửa bảng động
+          </button>
+          {editing && (
+            <TtcQueryBuilderModal
+              activeNovelData={activeNovelData}
+              existingQuery={parsed.query}
+              originalSource={source}
+              onClose={() => setEditing(false)}
+              onApply={(next) => {
+                setEditing(false);
+                if (next !== source) onApplySource(next);
+              }}
+            />
+          )}
+        </div>
+      )}
+      <TtcQueryResult result={result} renderContext={renderContext} baseKey={baseKey} />
+    </>
   );
 });

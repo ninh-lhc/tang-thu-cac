@@ -4,7 +4,7 @@ import { fireEvent, render } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
-import { renderEntityNotesMarkdown } from './renderEntityNotesMarkdown.jsx';
+import { buildEntityNotesPreviewModel, renderEntityNotesMarkdown } from './renderEntityNotesMarkdown.jsx';
 import { buildEntityLinkMap } from './buildEntityLinkMap.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -33,6 +33,24 @@ function novelWith(ent) {
 }
 
 describe('ttcQuery integration', () => {
+  it('edits a legacy list in a callout while preserving quoted literals, comments and CRLF', () => {
+    const note = [
+      '> [!INFO]', '> ```TTC-QUERY', '> view list', '> from entity', '> // mã có số 0 ở đầu',
+      '> where f_code = "001"', '> select folder', '> limit 2', '> ```', 'Văn bản.',
+    ].join('\r\n');
+    const onChangeQueryNote = vi.fn();
+    const novel = novelWith({ id: '1', name: 'Nhân vật', info: '```ttc-data\n{"f_code":"001"}\n```' });
+    const model = buildEntityNotesPreviewModel(note, null, [], null, vi.fn(), null, {
+      activeNovelData: novel, onChangeQueryNote,
+    });
+    const view = render(<div>{model.blocks}</div>);
+    fireEvent.click(view.getByRole('button', { name: 'Chỉnh sửa bảng động' }));
+    expect(view.getByLabelText('Field lọc 1').value).toBe('f_code');
+    fireEvent.change(view.getByLabelText('Số dòng tối đa'), { target: { value: '5' } });
+    fireEvent.click(view.getByRole('button', { name: 'Áp dụng' }));
+    expect(onChangeQueryNote).toHaveBeenCalledWith(note.replace('limit 2', 'LIMIT 5'));
+  });
+
   it('plain code fence is not executed as ttc-query', () => {
     const md = ['```javascript', 'VIEW TABLE', '```'].join('\n');
     const { container } = render(

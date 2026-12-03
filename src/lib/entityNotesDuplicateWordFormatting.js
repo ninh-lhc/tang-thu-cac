@@ -3,6 +3,8 @@
 // or [color=...]phrase[/color], then reapply the same wrapper to
 // matching plain duplicates while skipping formatted or linked spans.
 
+import { protectedNoteSegments } from './ttcNoteFences.js';
+
 const safeString = (value) => {
   if (typeof value === 'string') return value;
   if (value == null) return '';
@@ -127,13 +129,13 @@ const applyRulesToPlainSegment = (segment, rules, ruleMap) => {
 
 export const syncEntityNotesDuplicateWordFormatting = (sourceText) => {
   const source = safeString(sourceText);
-  const collectRegex = createProtectedSegmentRegex();
+  const segments = [...protectedNoteSegments(source, createProtectedSegmentRegex())];
   const ruleMap = new Map();
   const conflicts = new Set();
 
-  let match;
-  while ((match = collectRegex.exec(source)) !== null) {
-    const candidate = buildTermFormatRule(match[0]);
+  for (const segment of segments) {
+    if (segment.fence) continue;
+    const candidate = buildTermFormatRule(segment.text);
     if (!candidate || conflicts.has(candidate.key)) continue;
 
     const previous = ruleMap.get(candidate.key);
@@ -163,18 +165,17 @@ export const syncEntityNotesDuplicateWordFormatting = (sourceText) => {
     return right.before.length + right.after.length - (left.before.length + left.after.length);
   });
 
-  const applyRegex = createProtectedSegmentRegex();
   let rebuilt = '';
   let lastIndex = 0;
   let propagatedCount = 0;
 
-  while ((match = applyRegex.exec(source)) !== null) {
-    const plainSegment = source.slice(lastIndex, match.index);
+  for (const segment of segments) {
+    const plainSegment = source.slice(lastIndex, segment.start);
     const patchedSegment = applyRulesToPlainSegment(plainSegment, rules, ruleMap);
     rebuilt += patchedSegment.text;
-    rebuilt += match[0];
+    rebuilt += segment.text;
     propagatedCount += patchedSegment.count;
-    lastIndex = applyRegex.lastIndex;
+    lastIndex = segment.start + segment.text.length;
   }
 
   const tailSegment = applyRulesToPlainSegment(source.slice(lastIndex), rules, ruleMap);

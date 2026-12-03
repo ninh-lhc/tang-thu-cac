@@ -283,7 +283,48 @@ export function ttcFieldGroupTitle(group, scope) {
   return 'Cột hệ thống';
 }
 
-export function compileTtcQueryMarkdown(draft) {
+// Chỉ chuyển điều kiện phạm vi do builder tạo thành lựa chọn tab.
+// Các điều kiện còn lại giữ nguyên literal (kể cả chuỗi số và giá trị rỗng).
+export function restoreTtcQueryDraft(query, scopes) {
+  const filters = [...query.where];
+  const first = filters[0];
+  const scope = first?.op === 'eq' && scopes.find((item) =>
+    (item.kind === 'lon' && first.field === 'parentFolder' && first.value === item.lonId) ||
+    (item.kind === 'nho' && first.field === 'folderPath' && first.value === item.folderPath),
+  );
+  if (scope) filters.shift();
+  return {
+    scopeId: scope?.id ?? 'all',
+    columns: query.select,
+    filters,
+    sortField: query.sort?.field ?? '',
+    sortDir: query.sort?.direction ?? 'asc',
+    limit: query.limit,
+  };
+}
+
+// Chỉ thay các lệnh đã đổi, giữ chú thích, thứ tự lệnh và cú pháp của bảng cũ.
+function updateTtcQuerySource(source, compiledLines, updated) {
+  const original = parseTtcQuery(source).query;
+  const changes = new Map();
+  for (const key of ['where', 'select', 'sort', 'limit']) {
+    if (JSON.stringify(original[key]) === JSON.stringify(updated[key])) continue;
+    const keyword = key.toUpperCase();
+    changes.set(keyword, compiledLines.find((line) => line.startsWith(keyword + ' ')));
+  }
+  const lines = [];
+  for (const line of source.split('\n')) {
+    const keyword = line.trim().split(/\s+/, 1)[0].toUpperCase();
+    if (!changes.has(keyword)) lines.push(line);
+    else {
+      if (changes.get(keyword)) lines.push(changes.get(keyword));
+      changes.set(keyword, null);
+    }
+  }
+  return [...lines, ...[...changes.values()].filter(Boolean)].join('\n');
+}
+
+export function compileTtcQueryMarkdown(draft, originalSource = '') {
   const errors = [];
   const columns = (draft?.columns || []).map((id) => String(id || '').trim()).filter(Boolean);
   if (!columns.length) errors.push('Chọn ít nhất một cột.');
@@ -297,6 +338,10 @@ export function compileTtcQueryMarkdown(draft) {
   }
 
   (draft?.filters || []).forEach((filter, index) => {
+    if (filter.source) {
+      where.push(filter.source);
+      return;
+    }
     const field = String(filter?.field || '').trim();
     const op = TTC_BUILDER_OPS.find((item) => item.id === filter?.op);
     if (!field && !filter?.op) return;
@@ -324,7 +369,7 @@ export function compileTtcQueryMarkdown(draft) {
   if (limit <= 0) errors.push('Số dòng tối đa phải lớn hơn 0.');
   if (limit > MAX_LIMIT) errors.push(`Số dòng tối đa không được vượt ${MAX_LIMIT}.`);
 
-  const lines = ['VIEW TABLE', 'FROM entity'];
+  const lines = [draft.view === 'list' ? 'VIEW LIST' : 'VIEW TABLE', 'FROM entity'];
   if (where.length) lines.push(`WHERE ${where.join(' AND ')}`);
   if (columns.length) lines.push(`SELECT ${columns.join(', ')}`);
   const sortField = String(draft?.sortField || '').trim();
@@ -333,9 +378,10 @@ export function compileTtcQueryMarkdown(draft) {
   }
   if (limit > 0 && limit <= MAX_LIMIT) lines.push(`LIMIT ${limit}`);
 
-  const source = lines.join('\n');
+  let source = lines.join('\n');
   const parsed = errors.length ? null : parseTtcQuery(source);
   if (parsed && !parsed.ok) errors.push(...parsed.errors);
+  if (originalSource && parsed?.ok) source = updateTtcQuerySource(originalSource, lines, parsed.query);
 
   const markdown = `\`\`\`ttc-query\n${source}\n\`\`\``;
   return {

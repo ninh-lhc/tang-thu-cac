@@ -19,6 +19,7 @@ export const MarkdownPreviewPane = memo(function MarkdownPreviewPane({
   onJumpToAnchor = null,
   onJumpToLine = null,
   onEditMarkdownTable = null,
+  onChangeQueryNote = null,
 }) {
   const previewRef = useRef(null);
   const entityNotesModel = useMemo(
@@ -27,6 +28,7 @@ export const MarkdownPreviewPane = memo(function MarkdownPreviewPane({
         ? buildEntityNotesPreviewModel(text || '', dirHandle, entityMap, linkRegex, onNavigate, selfEntityId, {
             onJumpToLine,
             onEditMarkdownTable,
+            onChangeQueryNote,
             wikiLinkOptOuts: Array.isArray(wikiLinkOptOuts) ? wikiLinkOptOuts : [],
             activeNovelData,
             tabsConfig: activeNovelData?.tabsConfig ?? null,
@@ -38,6 +40,7 @@ export const MarkdownPreviewPane = memo(function MarkdownPreviewPane({
       entityMap,
       linkRegex,
       onEditMarkdownTable,
+      onChangeQueryNote,
       onJumpToLine,
       onNavigate,
       selfEntityId,

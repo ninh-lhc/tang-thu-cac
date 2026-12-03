@@ -1,6 +1,6 @@
 import React from 'react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { AppEntityDetailNotes } from './AppEntityDetailNotes.jsx';
 import { buildFullSixRowNotebookTablePaste } from './lib/notebookTablePasteFixture.js';
 
@@ -65,6 +65,69 @@ describe('AppEntityDetailNotes', () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it('edits only the chosen dynamic table, saves the note and restores the filters on reopen', async () => {
+    const source = [
+      '```ttc-query', 'view table', '// ghi chú', 'FROM entity',
+      'WHERE folderPath = "a/b" AND entity = "Missing"', 'SELECT entity, id', 'SORT id DESC', 'LIMIT 7', '```',
+    ].join('\n');
+    const note = ['Mở đầu **An**', source, 'Đoạn giữa', source, 'Kết thúc'].join('\n\n');
+    const props = createProps({
+      activeNovelData: { data: { a: { b: { entities: [{ id: '1', name: 'An' }] } } } },
+      entityMap: [{ id: '1', name: 'An' }],
+    });
+    function Harness() {
+      const [info, setInfo] = React.useState(note);
+      const [editing, setEditing] = React.useState(false);
+      return <AppEntityDetailNotes {...props} selectedEntity={{ id: 'e1', name: 'Test', info }}
+        detailNotesMarkdown={info} isEntityEditing={editing} setIsEntityEditing={setEditing}
+        handleUpdateEntityInfo={(next) => setInfo(next)} />;
+    }
+    render(<Harness />);
+    const editSecond = () => fireEvent.click(screen.getAllByRole('button', { name: 'Chỉnh sửa bảng động' })[1]);
+    editSecond();
+    expect(screen.getByLabelText('Phạm vi').value).toBe('nho:a|b');
+    expect(screen.getByLabelText('Sắp xếp').value).toBe('id');
+    expect(screen.getByLabelText('Chiều sắp xếp').value).toBe('desc');
+    expect(screen.getByLabelText('Số dòng tối đa').value).toBe('7');
+    fireEvent.change(screen.getByLabelText('Giá trị lọc 1'), { target: { value: 'Bỏ' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Hủy' }));
+    editSecond();
+    expect(screen.getByLabelText('Giá trị lọc 1').value).toBe('Missing');
+    fireEvent.change(screen.getByLabelText('Giá trị lọc 1'), { target: { value: 'An' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }));
+    expect(document.getElementById('entity-info-editor').value).toBe(
+      ['Mở đầu **An**', source, 'Đoạn giữa', source.replace('"Missing"', '"An"'), 'Kết thúc'].join('\n\n'),
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Lưu ghi chép' }));
+    await screen.findByRole('table');
+    editSecond();
+    expect(screen.getByLabelText('Giá trị lọc 1').value).toBe('An');
+  });
+
+  it('inserts a standalone fence at the caret and edits it from the split preview', () => {
+    const props = createProps({
+      selectedEntity: { id: 'e1', name: 'Test', info: 'TrướcSau' },
+      activeNovelData: { data: { a: { b: { entities: [{ id: '1', name: 'An' }] } } } },
+    });
+    function Harness() {
+      const [preview, setPreview] = React.useState('');
+      const [split, setSplit] = React.useState(false);
+      return <AppEntityDetailNotes {...props} isSplitPreview={split} setIsSplitPreview={setSplit}
+        setLivePreviewText={setPreview} debouncedMarkdownPreview={preview} setDebouncedMarkdownPreview={setPreview} />;
+    }
+    render(<Harness />);
+    const editor = document.getElementById('entity-info-editor');
+    editor.setSelectionRange(5, 5);
+    fireEvent.click(screen.getByRole('button', { name: 'Chèn bảng động' }));
+    fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Chèn bảng động' }));
+    expect(editor.value.startsWith('Trước\n```ttc-query')).toBe(true);
+    fireEvent.click(screen.getByRole('button', { name: 'Chỉnh sửa bảng động' }));
+    fireEvent.change(screen.getByLabelText('Số dòng tối đa'), { target: { value: '8' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Áp dụng' }));
+    expect(editor.value).toContain('LIMIT 8\n```\n\nSau');
+    expect(editor.value.match(/ttc-query/g)).toHaveLength(1);
   });
 
   it('prefers local wiki wrapping before calling AI', async () => {

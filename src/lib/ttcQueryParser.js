@@ -139,7 +139,7 @@ function parseLimitLine(body) {
 /**
  * @returns {{ ok: true, query: object } | { ok: false, errors: string[] }}
  */
-export function parseTtcQuery(source) {
+export function parseTtcQuery(source, { keepFilterSource = false } = {}) {
   const lines = normalizeLines(source);
   const errors = [];
   if (!lines.length) {
@@ -176,7 +176,7 @@ export function parseTtcQuery(source) {
       for (const clause of clauses) {
         const parsed = parseWhereClause(clause);
         if (!parsed.ok) errors.push(parsed.error);
-        else query.where.push(parsed.cond);
+        else query.where.push(keepFilterSource ? { ...parsed.cond, source: clause } : parsed.cond);
       }
       continue;
     }

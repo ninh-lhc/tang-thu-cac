@@ -17,7 +17,11 @@ LIMIT n            (mặc định 50, tối đa 500)
 
 Keyword không phân biệt hoa thường. Query chỉ **render ở preview/read**; Markdown nguồn giữ nguyên.
 
-Có thể chèn block bằng nút **Tạo bảng** khi đang sửa ghi chép. Builder lấy field từ template đã resolve của tab (nhãn theo tab con đang chọn), field kế thừa tab lớn, mọi key `dynamicData` trong phạm vi, và field ảo/hệ thống. Nhãn hiển thị không ghi vào Markdown; source vẫn dùng field ID và `folderPath` / `parentFolder`. Block **`ttc-data`** (xem dưới) chỉ phục vụ engine query khi chạy block — chưa liệt kê trong Builder.
+Khi đang sửa ghi chép, đặt con trỏ ở vị trí muốn chèn rồi chọn **Chèn bảng động**. Chọn phạm vi, cột và bộ lọc rồi xem trước kết quả trong hộp thoại.
+
+Để đổi một bảng đã chèn, chọn **Chỉnh sửa bảng động** ngay trên bảng trong bản đọc gốc hoặc khung Preview. Hộp thoại mở lại với cấu hình của bảng đó, kể cả khi bộ lọc đang trả về 0 dòng. Chọn **Áp dụng** để cập nhật bản nháp, rồi **Lưu ghi chép** để lưu. **Hủy** đóng hộp thoại và giữ nguyên ghi chép.
+
+Danh sách cột lấy nhãn từ mẫu của tab, gồm các trường kế thừa từ tab lớn, các khóa `dynamicData` trong phạm vi và trường hệ thống. Markdown lưu mã trường, `folderPath` và `parentFolder` để bảng vẫn chạy khi đổi nhãn hiển thị.
 
 ## Block dữ liệu có cấu trúc (`ttc-data`)
 
@@ -42,7 +46,7 @@ Khi người dùng dán nội dung từ NotebookLM (bảng, wiki-link, văn bả
 - Nhiều block trong một ghi chép: gộp phẳng; block **sau** ghi đè key trùng.
 - **Ưu tiên đọc:** `dynamicData` trên thẻ → key trong `ttc-data` → `f_status` / `f_title` / `f_desc` legacy.
 - Giá trị wiki (`[[Tên]]`) giữ nguyên chuỗi; preview bảng query vẫn xử lý wiki ở cột `entity`, các cột khác hiển thị text/JSON như dữ liệu thô.
-- Query Builder nhóm các cột chỉ có trong ghi chép: **Cột từ block ttc-data (ghi chép)**.
+- Trường chỉ khai báo trong `ttc-data` có thể dùng bằng cách nhập mã trường vào Markdown. Khi mở lại bảng, hộp thoại hiển thị cả các trường bảng đang dùng.
 
 ## Field ảo
 

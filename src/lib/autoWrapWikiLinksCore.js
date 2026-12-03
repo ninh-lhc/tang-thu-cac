@@ -2,6 +2,7 @@
  * Auto-wrap wiki links — thuần CPU, dùng chung main thread + Web Worker.
  */
 import { isWikiWrapOptedOut } from './wikiLinkOptOut.js';
+import { protectedNoteSegments } from './ttcNoteFences.js';
 import { shouldSkipWikiLinkInHierarchyContext } from './wikiHierarchyLinkGuard.js';
 import {
   compareWikiNameSurfacePriority,
@@ -43,11 +44,10 @@ function escapeRegExp(value) {
 function collectProtectedRanges(text) {
   const ranges = [];
   const wikiRe = /\[\[[\s\S]*?\]\]/g;
-  let match;
-  while ((match = wikiRe.exec(text)) !== null) {
-    ranges.push({ start: match.index, end: match.index + match[0].length });
+  for (const segment of protectedNoteSegments(text, wikiRe)) {
+    ranges.push({ start: segment.start, end: segment.start + segment.text.length });
   }
-  return ranges.sort((a, b) => a.start - b.start);
+  return ranges;
 }
 
 function rangeContaining(ranges, pos) {
