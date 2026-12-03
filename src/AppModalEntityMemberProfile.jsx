@@ -1,14 +1,11 @@
-// ==========================================
-// AppModalEntityMemberProfile.jsx
-// Purpose: quick-view modal for a child profile embedded under an entity card.
-// Imported by AppModalLayer; opened from wiki links whose dest has memberId.
-// Notes: parent card remains the real entity; labels come from parent/tab meta.
-// Layout sized like parent detail notes (wide + tall reading pane), not a compact popup.
-// ==========================================
+// Hồ sơ con mở từ cây thẻ hoặc liên kết wiki, với Ghi chép và Dòng thời gian.
+// Ghi chép có Ban đầu / Hiện tại giống thẻ cha; timeline do AppModalMemberTimeline gắn vào.
+// Nhãn hồ sơ lấy từ cấu hình của thẻ cha hoặc tab chứa thẻ.
 
 import React from 'react';
-import { ExternalLink, Link2, Shield, X } from 'lucide-react';
-import { safeString } from './MasterUtils.jsx';
+import { Edit3, ExternalLink, Link2, Shield, X } from 'lucide-react';
+import { AsyncLocalImage, safeString } from './MasterUtils.jsx';
+import { FALLBACK_IMG } from './MasterEngines.js';
 import { DEFAULT_MEMBER_FIELD_LABELS } from './lib/entityMembers.js';
 import { readMemberKind, resolveMemberKindDef } from './lib/entityMemberKind.js';
 import { MemberKindIcon } from './lib/entityMemberKindIcons.jsx';
@@ -24,6 +21,16 @@ export function AppModalEntityMemberProfile({
   entityMap,
   linkRegex,
   onNavigate,
+  showTimeline,
+  setShowTimeline,
+  notesMode = 'original',
+  onChangeNotesMode,
+  canViewTimelineCurrent = false,
+  timelineCurrentLabel = '',
+  onEditCurrentMilestone,
+  shownProfile = null,
+  onOpenAvatar,
+  children,
 }) {
   const isOpen = Boolean(profile?.member);
   const trapRef = useFocusTrap(isOpen);
@@ -42,9 +49,14 @@ export function AppModalEntityMemberProfile({
   const fieldLabels = profile.fieldLabels || DEFAULT_MEMBER_FIELD_LABELS;
   const panelTitle = safeString(profile.panelTitle).trim() || 'Thẻ con';
   const memberName = safeString(member.name).trim() || `${panelTitle} chưa đặt tên`;
-  const alias = safeString(member.alias).trim();
-  const role = safeString(member.role).trim();
-  const status = safeString(member.status).trim();
+  const viewingCurrent = notesMode === 'current' && canViewTimelineCurrent;
+  const shown = shownProfile || member;
+  const alias = safeString(shown.alias).trim();
+  const role = safeString(shown.role).trim();
+  const status = safeString(shown.status).trim();
+  const avatar = safeString(shown.avatar).trim();
+  const notes = safeString(shown.notes != null ? shown.notes : shown.info);
+  const milestoneCount = Array.isArray(member.milestones) ? member.milestones.length : 0;
   const kindDef = resolveMemberKindDef(readMemberKind(member));
   const parentName = safeString(parentEntity?.name || profile.parentLabel).trim();
   const scopeLabel = [profile.lonLabel, profile.tabLabel].map(safeString).filter(Boolean).join(' › ');
@@ -65,9 +77,37 @@ export function AppModalEntityMemberProfile({
       >
         <div className="flex shrink-0 items-start justify-between gap-4 border-b border-slate-800 bg-slate-900/70 px-5 py-4 sm:px-6">
           <div className="flex min-w-0 items-start gap-3">
-            <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-violet-600/45 bg-violet-950/35 text-violet-200">
-              <MemberKindIcon kind={member?.kind} size={20} />
-            </span>
+            {avatar ? (
+              <button
+                type="button"
+                onClick={() => onOpenAvatar?.(avatar)}
+                className="tt-kbd-focus mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-xl border border-violet-600/45 bg-violet-950/35 text-violet-200"
+                title="Nhấp để xem ảnh đầy đủ"
+              >
+                {avatar.startsWith('local_image:') ? (
+                  <AsyncLocalImage
+                    filename={avatar.replace('local_image:', '')}
+                    alt=""
+                    dirHandle={currentContextDirHandle}
+                    className="h-full w-full object-cover"
+                  />
+                ) : (
+                  <img
+                    src={avatar}
+                    alt=""
+                    className="h-full w-full object-cover"
+                    onError={(event) => {
+                      event.target.onerror = null;
+                      event.target.src = FALLBACK_IMG;
+                    }}
+                  />
+                )}
+              </button>
+            ) : (
+              <span className="mt-0.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-xl border border-violet-600/45 bg-violet-950/35 text-violet-200">
+                <MemberKindIcon kind={member?.kind} size={20} />
+              </span>
+            )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
                 <h2 className="break-words text-2xl font-heading font-bold text-slate-100 sm:text-3xl">{memberName}</h2>
@@ -111,35 +151,101 @@ export function AppModalEntityMemberProfile({
           </button>
         </div>
 
-        <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-8 sm:py-6 custom-scrollbar">
-          {alias && (
-            <div className="mb-5 rounded-lg border border-indigo-800/50 bg-indigo-950/20 px-3 py-2 sm:px-4">
-              <div className="mb-1 text-[10px] font-bold uppercase tracking-widest text-indigo-300">{fieldLabels.alias}</div>
-              <div className="font-serif text-sm leading-relaxed text-indigo-100">{alias}</div>
-            </div>
-          )}
-          <div className="min-h-[min(60vh,520px)] rounded-xl border border-slate-800 bg-slate-900/45 p-4 sm:p-6">
-            {safeString(member.info).trim()
-              ? (
-                <div className="font-serif prose prose-invert max-w-none min-h-[200px] animate-fade-in">
-                  {renderEntityNotesMarkdown(
-                    safeString(member.info),
-                    currentContextDirHandle,
-                    entityMap,
-                    linkRegex,
-                    onNavigate,
-                    parentEntity?.id || null,
-                    readWikiLinkOptOuts(member)
-                  )}
-                </div>
-              )
-              : (
-                <p className="py-16 text-center font-serif text-sm italic text-slate-500">
-                  Chưa có ghi chú chi tiết cho thẻ con này.
-                </p>
+        <div className="flex gap-2 border-b border-slate-800 px-5 py-2">
+          {[[false, 'Ghi chép'], [true, 'Dòng thời gian']].map(([timeline, label]) => (
+            <button key={label} type="button" aria-pressed={showTimeline === timeline}
+              onClick={() => setShowTimeline(timeline)}
+              className={`tt-kbd-focus inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-bold ${showTimeline === timeline ? 'bg-violet-950 text-violet-200' : 'text-slate-400 hover:text-slate-100'}`}>
+              {label}
+              {timeline && milestoneCount > 0 && (
+                <span aria-hidden="true" className={`rounded-full px-1.5 py-0.5 text-[10px] font-bold ${showTimeline ? 'bg-violet-400 text-slate-950' : 'bg-slate-700 text-slate-300'}`}>
+                  {milestoneCount}
+                </span>
               )}
-          </div>
+            </button>
+          ))}
         </div>
+        {showTimeline ? (
+          <div className="min-h-0 flex-1 p-4">{children}</div>
+        ) : (
+          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-8 sm:py-6 custom-scrollbar">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+              <div className="inline-flex items-center gap-1 rounded-[40px] border border-slate-700 bg-slate-950/60 p-1">
+                <button
+                  type="button"
+                  aria-pressed={!viewingCurrent}
+                  onClick={() => onChangeNotesMode?.('original')}
+                  className={`tt-kbd-focus rounded-[32px] px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                    !viewingCurrent
+                      ? 'bg-slate-200 text-slate-950 shadow-sm'
+                      : 'text-slate-300 hover:bg-slate-800'
+                  }`}
+                >
+                  Ban đầu
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={viewingCurrent}
+                  disabled={!canViewTimelineCurrent}
+                  onClick={() => onChangeNotesMode?.('current')}
+                  title={
+                    canViewTimelineCurrent && timelineCurrentLabel
+                      ? `Lấy trạng thái mới nhất từ dòng thời gian: ${timelineCurrentLabel}`
+                      : 'Dòng thời gian chưa có mốc nào để dựng trạng thái hiện tại'
+                  }
+                  className={`tt-kbd-focus rounded-[32px] px-3 py-1.5 text-[11px] font-bold transition-colors ${
+                    viewingCurrent
+                      ? 'bg-amber-500 text-slate-950 shadow-sm'
+                      : 'text-slate-300 hover:bg-slate-800'
+                  } disabled:cursor-not-allowed disabled:opacity-40`}
+                >
+                  Hiện tại
+                </button>
+              </div>
+              {viewingCurrent && timelineCurrentLabel && (
+                <span className="rounded-full border border-amber-700/40 bg-amber-950/25 px-3 py-1.5 text-[10px] font-bold uppercase tracking-wide text-amber-200">
+                  {timelineCurrentLabel}
+                </span>
+              )}
+              {viewingCurrent && (
+                <button
+                  type="button"
+                  onClick={onEditCurrentMilestone}
+                  className="tt-kbd-focus inline-flex items-center gap-2 rounded-[40px] border border-slate-700 bg-slate-800 px-3 py-1.5 text-[11px] font-bold text-slate-300 hover:bg-slate-700"
+                >
+                  <Edit3 size={14} /> Sửa timeline
+                </button>
+              )}
+            </div>
+            {alias && (
+              <div className="mb-5 rounded-lg border border-indigo-800/50 bg-indigo-950/20 px-3 py-2 sm:px-4">
+                <div className="mb-1 text-[10px] font-bold uppercase tracking-widest text-indigo-300">{fieldLabels.alias}</div>
+                <div className="font-serif text-sm leading-relaxed text-indigo-100">{alias}</div>
+              </div>
+            )}
+            <div className="min-h-[min(60vh,520px)] rounded-xl border border-slate-800 bg-slate-900/45 p-4 sm:p-6">
+              {notes.trim()
+                ? (
+                  <div className="font-serif prose prose-invert max-w-none min-h-[200px] animate-fade-in">
+                    {renderEntityNotesMarkdown(
+                      notes,
+                      currentContextDirHandle,
+                      entityMap,
+                      linkRegex,
+                      onNavigate,
+                      parentEntity?.id || null,
+                      readWikiLinkOptOuts(member)
+                    )}
+                  </div>
+                )
+                : (
+                  <p className="py-16 text-center font-serif text-sm italic text-slate-500">
+                    Chưa có ghi chú chi tiết cho thẻ con này.
+                  </p>
+                )}
+            </div>
+          </div>
+        )}
 
         <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-slate-800 bg-slate-900/70 px-5 py-4 sm:px-6">
           <button

@@ -30,7 +30,8 @@ describe('entity transfers', () => {
       id: 'parent',
       name: 'Tông môn',
       members: [
-        { id: 'm1', name: 'Điện chủ', role: 'Chủ điện', info: 'Hồ sơ' },
+        { id: 'm1', name: 'Điện chủ', role: 'Chủ điện', info: 'Hồ sơ',
+          milestones: [{ id: 'ms', chapter: 10 }], renameHistory: [{ timelineEventId: 'ms' }] },
         { id: 'm2', name: 'Đệ tử', parentId: 'm1' },
         { id: 'm3', name: 'Đồ tôn', parentId: 'm2' },
         { id: 'other', name: 'Nhánh khác' },
@@ -54,5 +55,7 @@ describe('entity transfers', () => {
       expect.objectContaining({ id: 'm3', parentId: 'm2' }),
     ]);
     expect(novel.data.b.two.entities[0].members[0].parentId).toBeUndefined();
+    expect(result.entity.milestones).toEqual([{ id: 'ms', chapter: 10 }]);
+    expect(result.entity.renameHistory).toEqual([{ timelineEventId: 'ms' }]);
   });
 });

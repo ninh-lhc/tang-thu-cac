@@ -1729,8 +1729,7 @@ export default function App() {
           const lookup = buildEntityNameLookup(entityMap);
           const existing = resolveEntityLookup(lookup, rawName, { selfEntityId: selectedEntityId });
           if (existing?.dest?.entityId) {
-            navigateToEntity(existing.dest);
-            return;
+            dest = existing.dest;
           }
         }
       }
@@ -4378,6 +4377,9 @@ export default function App() {
     applyHubUpdateSelected,
     entityMemberQuickView,
     setEntityMemberQuickView: setEntityMemberQuickViewDest,
+    activeNovelDataRef,
+    updateActiveNovelData,
+    setLightboxSrc,
     openEntityMemberParent,
     globalLinkRegex,
     handleNavigate,

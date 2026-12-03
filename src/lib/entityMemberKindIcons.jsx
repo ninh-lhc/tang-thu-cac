@@ -3,6 +3,7 @@
  * Chỉ export component để react-refresh không kêu file trộn hàm.
  */
 
+import React from 'react';
 import { Building2, Folder, Gem, Tag, UserRound } from 'lucide-react';
 import { normalizeMemberKind } from './entityMemberKind.js';
 

@@ -64,7 +64,7 @@ function collisionWithEntity(ent, candidate) {
  * Phạm vi collision: toàn bộ entity trong activeNovelData (một bộ truyện đang mở).
  * @returns {{ entityId, entityName, reason, conflictingField } | null}
  */
-export function findEntityRenameCollision(activeNovelData, { excludeEntityId, candidateName } = {}) {
+export function findEntityRenameCollision(activeNovelData, { excludeEntityId, memberId, candidateName } = {}) {
   const candidate = String(candidateName || '').trim();
   const excludeId = String(excludeEntityId || '').trim();
   if (!candidate) return null;
@@ -72,13 +72,17 @@ export function findEntityRenameCollision(activeNovelData, { excludeEntityId, ca
   let collision = null;
   forEachNovelEntity(activeNovelData, (ent) => {
     if (collision) return;
-    if (String(ent.id) === excludeId) return;
-    collision = collisionWithEntity(ent, candidate);
+    if (String(ent.id) !== excludeId || memberId) collision = collisionWithEntity(ent, candidate);
+    for (const member of Array.isArray(ent.members) ? ent.members : []) {
+      if (collision) break;
+      if (!member?.id || (String(ent.id) === excludeId && member.id === memberId)) continue;
+      collision = collisionWithEntity({ ...member, dynamicData: { f_alias: member.alias } }, candidate);
+    }
   });
   return collision;
 }
 
-export function validateEntityRename(activeNovelData, { entityId, currentName = null } = {}, candidateName) {
+export function validateEntityRename(activeNovelData, { entityId, memberId, currentName = null } = {}, candidateName) {
   const target = String(candidateName || '').trim();
   if (!target) {
     return { ok: false, code: 'empty', message: 'Tên mới không được để trống.' };
@@ -89,6 +93,7 @@ export function validateEntityRename(activeNovelData, { entityId, currentName = 
   }
   const collision = findEntityRenameCollision(activeNovelData, {
     excludeEntityId: entityId,
+    memberId,
     candidateName: target,
   });
   if (collision) {

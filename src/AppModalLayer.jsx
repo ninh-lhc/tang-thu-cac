@@ -25,7 +25,7 @@ const AppModalLenhNhanh = lazy(() => import('./AppModalLenhNhanh.jsx').then((m) 
 const AppModalGoiYNoiTraCuu = lazy(() => import('./AppModalGoiYNoiTraCuu.jsx').then((m) => ({ default: m.AppModalGoiYNoiTraCuu })));
 const AppModalAutoSyncGuide = lazy(() => import('./AppModalAutoSyncGuideVi.jsx').then((m) => ({ default: m.AppModalAutoSyncGuide })));
 const AppModalEntityNotesGuide = lazy(() => import('./AppModalEntityNotesGuideVi.jsx').then((m) => ({ default: m.AppModalEntityNotesGuide })));
-const AppModalEntityMemberProfile = lazy(() => import('./AppModalEntityMemberProfile.jsx').then((m) => ({ default: m.AppModalEntityMemberProfile })));
+const AppModalMemberTimeline = lazy(() => import('./AppModalMemberTimeline.jsx').then((m) => ({ default: m.AppModalMemberTimeline })));
 
 export function AppModalLayer({
   isEntityModalOpen,
@@ -179,6 +179,9 @@ export function AppModalLayer({
   handleSaveCurrentTabsAsGenreTemplate,
   handleResetNovelSuggestionLists,
   entityMemberQuickView,
+  updateActiveNovelData,
+  activeNovelDataRef,
+  setLightboxSrc,
   setEntityMemberQuickView,
   openEntityMemberParent,
   currentContextDirHandleForMember,
@@ -187,15 +190,25 @@ export function AppModalLayer({
 }) {
   return (
     <Suspense fallback={null}>
-      <AppModalEntityMemberProfile
+      {entityMemberQuickView && <AppModalMemberTimeline
+        key={JSON.stringify([activeNovelData?.id, entityMemberQuickView.lonId, entityMemberQuickView.nhoId, entityMemberQuickView.entityId, entityMemberQuickView.memberId])}
         profile={entityMemberQuickView}
+        novelId={activeNovelData?.id}
+        activeNovelDataRef={activeNovelDataRef}
+        updateActiveNovelData={updateActiveNovelData}
+        setLightboxSrc={setLightboxSrc}
+        editorProps={{
+          handleAvatarDrop, handlePickLocalImage, geminiApiKey: geminiApiKeys, geminiMode: aiMode,
+          statusTierLabelSet, showToast, autoLinkToastEnabled,
+          defaultChapterWhenNew: String(Math.max(0, parseInt(activeNovelData?.readingAnchorChapter ?? activeNovelData?.chaptersRead ?? 0, 10) || 0)),
+        }}
         onClose={() => setEntityMemberQuickView?.(null)}
         onOpenParentEntity={openEntityMemberParent}
         currentContextDirHandle={currentContextDirHandleForMember || currentContextDirHandle}
         entityMap={entityMap}
         linkRegex={globalLinkRegex}
         onNavigate={handleNavigate}
-      />
+      />}
       <ModalEntity
         isOpen={isEntityModalOpen}
         onClose={() => setIsEntityModalOpen(false)}

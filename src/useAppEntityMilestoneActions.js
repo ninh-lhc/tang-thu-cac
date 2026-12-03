@@ -5,6 +5,7 @@
 import { useCallback, useMemo } from 'react';
 import { lockFieldsTemplateIfFirstEntity, resolveFieldsTemplate } from './MasterEngines.js';
 import { generateId, safeString, toDisplayTitleCase } from './MasterUtils.jsx';
+import { saveTimelineMilestone } from './lib/timelineMilestone.js';
 import { countEntitiesInNovel } from './deepSearchCore.js';
 import { findEquivalentEntityByName, mergeAliasText } from './lib/entityNameIdentity.js';
 import { applyAutoRelationNotesForEntity, isAutoRelationScopeLonId, syncAllAutoRelationNotesForNovel } from './lib/autoRelationDetailNote.js';
@@ -56,10 +57,7 @@ import {
   formatEntityRenameCollisionMessage,
   milestoneHasAppliedRename,
   MILESTONE_RENAME_LOCKED_MESSAGE,
-  RENAME_CHAPTER_ORDER_BLOCK_MESSAGE,
   validateEntityRename,
-  validateMilestoneChapterEdit,
-  validateTimelineRenameChapter,
 } from './lib/entityRename.js';
 import {
   hasBaselineArchiveAtChapterZero,
@@ -756,120 +754,40 @@ export function useAppEntityMilestoneActions({
 
   const handleSaveMilestone = useCallback(
     async (formData, snapshot) => {
-      const prev = activeNovelData ? structuredClone(activeNovelData) : null;
-      let timelineNameUpdated = false;
+      const prev = activeNovelDataRef?.current ?? activeNovelData;
+      if (!prev || prev.id !== activeNovelData?.id) return;
       let ownerMilestoneRenameSynced = 0;
       let mapHierarchyRenameSynced = 0;
 
-      const previewTab = activeNovelData?.data?.[activeTabLon]?.[activeTabNho || 'default'];
+      const previewTab = prev.data?.[activeTabLon]?.[activeTabNho || 'default'];
       const previewEnt = previewTab?.entities?.find((e) => e.id === selectedEntityId);
-      const prevName = safeString(previewEnt?.name).trim();
-      const nextRaw = safeString(formData?.nextEntityName).trim();
-      const nextEntityName = nextRaw ? toDisplayTitleCase(nextRaw) : '';
-      const willRename = !!(
-        nextEntityName &&
-        prevName &&
-        !entityNamesEquivalentForRename(prevName, nextEntityName)
-      );
-
-      if (formData.id && previewEnt) {
-        const existingMs = (previewEnt.milestones || []).find((m) => m.id === formData.id);
-        if (existingMs) {
-          const chapterEdit = validateMilestoneChapterEdit(previewEnt, existingMs, formData.chapter);
-          if (!chapterEdit.ok) {
-            showToast(chapterEdit.message, 'warning');
-            return;
-          }
-          if (milestoneHasAppliedRename(previewEnt, existingMs)) {
-            const oldNext = safeString(existingMs.nextEntityName).trim();
-            const newNext = safeString(formData.nextEntityName).trim();
-            const oldNorm = oldNext ? toDisplayTitleCase(oldNext) : '';
-            const newNorm = newNext ? toDisplayTitleCase(newNext) : '';
-            if (oldNorm !== newNorm) {
-              showToast(MILESTONE_RENAME_LOCKED_MESSAGE, 'warning');
-              return;
-            }
-          }
-        }
-      }
-
-      if (willRename) {
-        const validation = validateEntityRename(
-          activeNovelData,
-          { entityId: selectedEntityId, currentName: prevName },
-          nextEntityName
-        );
-        if (!validation.ok) {
-          if (validation.code === 'collision') {
-            showToast(formatEntityRenameCollisionMessage(nextEntityName, validation.collision), 'warning');
-          } else if (validation.message) {
-            showToast(validation.message, 'warning');
-          }
-          return;
-        }
-        const retro = validateTimelineRenameChapter(previewEnt, formData.chapter, {
-          excludeTimelineEventId: formData.id || null,
-        });
-        if (!retro.ok) {
-          showToast(retro.message || RENAME_CHAPTER_ORDER_BLOCK_MESSAGE, 'warning');
-          return;
-        }
-      }
-
-      const saveOutcome = updateActiveNovelData((nov) => {
-        if (!nov.data?.[activeTabLon]) return;
-        const tabData = nov.data[activeTabLon][activeTabNho || 'default'];
-        const ent = tabData?.entities?.find((e) => e.id === selectedEntityId);
-        if (ent) {
-          const entPrevName = safeString(ent.name).trim();
-          const renameTarget = nextEntityName;
-          const shouldRename = !!(
-            renameTarget &&
-            entPrevName &&
-            !entityNamesEquivalentForRename(entPrevName, renameTarget)
-          );
-          if (!ent.milestones) ent.milestones = [];
-          const milestoneId = formData.id || generateId('ms');
-          if (formData.id) {
-            const idx = ent.milestones.findIndex((m) => m.id === formData.id);
-            if (idx > -1) {
-              ent.milestones[idx] = {
-                ...ent.milestones[idx],
-                chapter: parseInt(formData.chapter, 10),
-                title: safeString(formData.title).trim(),
-                nextEntityName: safeString(formData.nextEntityName).trim(),
-                event: formData.event,
-                snapshot,
-              };
-            }
-          } else {
-            ent.milestones.push({
-              id: milestoneId,
-              chapter: parseInt(formData.chapter, 10),
-              title: safeString(formData.title).trim(),
-              nextEntityName: safeString(formData.nextEntityName).trim(),
-              event: formData.event,
-              snapshot,
-            });
-          }
-          ent.milestones.sort((a, b) => a.chapter - b.chapter);
-          if (shouldRename) {
-            const renameResult = applyEntityRename(ent, {
-              newName: renameTarget,
-              timelineEventId: formData.id || milestoneId,
-              chapter: parseInt(formData.chapter, 10),
-              reason: 'timeline',
-              aliasAccess: buildEntityAliasAccess(),
-            });
-            if (renameResult.renamed) {
-              timelineNameUpdated = true;
-              const side = syncRenameSideEffects(nov, ent, renameResult.oldName, renameResult.newName);
-              ownerMilestoneRenameSynced = side.ownerMilestoneRenameSynced;
-              mapHierarchyRenameSynced = side.mapHierarchyRenameSynced;
-            }
-          }
-        }
+      if (!previewEnt) return;
+      const edited = { ...previewEnt, dynamicData: { ...previewEnt.dynamicData } };
+      const result = saveTimelineMilestone(edited, formData, snapshot, {
+        novel: prev,
+        dest: { entityId: selectedEntityId },
+        id: formData.id || generateId('ms'),
+        nextName: toDisplayTitleCase(formData.nextEntityName),
+        aliasAccess: buildEntityAliasAccess(),
       });
+      if (result.error) {
+        showToast(result.error, 'warning');
+        return;
+      }
+
+      const saveOutcome = result.renamed
+        ? updateActiveNovelData((nov) => {
+            const entities = nov.data[activeTabLon][activeTabNho || 'default'].entities;
+            const ent = entities.find((row) => row.id === selectedEntityId);
+            Object.assign(ent, structuredClone(edited));
+            const side = syncRenameSideEffects(nov, ent, result.renamed.oldName, result.renamed.newName);
+            ownerMilestoneRenameSynced = side.ownerMilestoneRenameSynced;
+            mapHierarchyRenameSynced = side.mapHierarchyRenameSynced;
+          })
+        : updateActiveNovelData({
+            lonId: activeTabLon, nhoId: activeTabNho || 'default', entityId: selectedEntityId,
+            updater: (ent) => ({ ...ent, milestones: edited.milestones }),
+          });
       if (saveOutcome === false) return;
       const syncResult = await awaitNovelUpdateSync(saveOutcome);
       if (!syncResult.ok) return;
@@ -887,7 +805,7 @@ export function useAppEntityMilestoneActions({
             }
           : null
       );
-      if (timelineNameUpdated) {
+      if (result.renamed) {
         showToast(
           'Đã đổi tên thẻ theo mốc timeline. Tên cũ được giữ làm tên gọi khác; [[tên cũ]] trong ghi chú không bị đổi.',
           'success'
@@ -905,6 +823,7 @@ export function useAppEntityMilestoneActions({
     },
     [
       activeNovelData,
+      activeNovelDataRef,
       updateActiveNovelData,
       activeTabLon,
       activeTabNho,

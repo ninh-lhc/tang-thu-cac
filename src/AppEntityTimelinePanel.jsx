@@ -68,6 +68,7 @@ function getMilestoneBody(ms, parsed = null) {
 export const AppEntityTimelinePanel = memo(function AppEntityTimelinePanel({
   collectionSubTab,
   selectedEntity,
+  wikiContextEntityId = selectedEntity?.id,
   selectedMilestoneId,
   setSelectedMilestoneId,
   activeTabLon,
@@ -470,7 +471,7 @@ export const AppEntityTimelinePanel = memo(function AppEntityTimelinePanel({
                 entityMap,
                 globalLinkRegex,
                 onNavigate,
-                selectedEntity?.id
+                wikiContextEntityId
               )}
             </div>
           );
@@ -564,7 +565,7 @@ export const AppEntityTimelinePanel = memo(function AppEntityTimelinePanel({
                     entityMap,
                     globalLinkRegex,
                     onNavigate,
-                    selectedEntity?.id,
+                    wikiContextEntityId,
                     readWikiLinkOptOuts(selectedEntity)
                   )}
                 </div>

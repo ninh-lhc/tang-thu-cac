@@ -3542,8 +3542,9 @@ export const ModalMilestone = ({
   showToast,
   autoLinkToastEnabled = true,
   lockChapterAfterRename = false,
+  snapshotFields,
 }) => {
-  const fieldsTemplate = resolveFieldsTemplate(tabConfig, parentTabId, parentLabel);
+  const fieldsTemplate = snapshotFields ?? resolveFieldsTemplate(tabConfig, parentTabId, parentLabel);
   const wikiWrapOptions = useMemo(
     () => ({ tierLabelSet: statusTierLabelSet instanceof Set ? statusTierLabelSet : null }),
     [statusTierLabelSet]
@@ -3831,7 +3832,7 @@ export const ModalMilestone = ({
       const preparedSnapshot = prepareSnapshotPayload();
       const nextSnapshot = preparedSnapshot.snapshot;
       const wrappedCount = preparedSnapshot.wrappedCount;
-      onSave(
+      const accepted = onSave(
         {
           ...formData,
           title: safeString(formData.title).trim(),
@@ -3840,6 +3841,9 @@ export const ModalMilestone = ({
         },
         preparedSnapshot.hasSnapshot ? nextSnapshot : null
       );
+      if (event?.cancelable) event.preventDefault();
+      event?.stopImmediatePropagation?.();
+      if (accepted === false) return;
       if (preparedText !== eventText) {
         recordAndSetEventDraft(preparedText);
       }
@@ -3847,8 +3851,6 @@ export const ModalMilestone = ({
         toast(`Đã tự bọc ${wrappedCount} [[liên kết]] theo thẻ có sẵn.`);
       }
       onClose();
-      if (event?.cancelable) event.preventDefault();
-      event?.stopImmediatePropagation?.();
     };
     window.addEventListener('ttc-save', handler);
     return () => window.removeEventListener('ttc-save', handler);
@@ -4136,7 +4138,7 @@ export const ModalMilestone = ({
     if (wrappedCount > 0 && autoLinkToastEnabled) {
       toast(`Đã tự bọc ${wrappedCount} [[liên kết]] theo thẻ có sẵn.`);
     }
-    onSave(
+    const accepted = onSave(
       {
         ...formData,
         title: safeString(formData.title).trim(),
@@ -4145,7 +4147,7 @@ export const ModalMilestone = ({
       },
       preparedSnapshot.hasSnapshot ? nextSnapshot : null
     );
-    onClose();
+    if (accepted !== false) onClose();
   };
 
   if (!isOpen) return null;
