@@ -31,6 +31,32 @@ function appendMetadataHits(novelsMetadata, q, res) {
   });
 }
 
+function* timelineOwners(entity) {
+  yield entity;
+  for (const member of entity.members || []) {
+    if (member?.id) yield member;
+  }
+}
+
+function* milestoneSearchRows(novel, lonId, nhoId, entity) {
+  for (const owner of timelineOwners(entity)) {
+    for (const ms of owner.milestones || []) {
+      const snippet = [ms.title, ms.event].filter(Boolean).join('\n').trim();
+      if (!snippet) continue;
+      const member = owner !== entity;
+      yield {
+        haystack: normalizeSearchText(snippet),
+        result: {
+          novelId: novel.id, novelTitle: novel.title, tabLonId: lonId, tabNhoId: nhoId,
+          entityId: entity.id, ...(member && { memberId: owner.id, milestoneId: ms.id }),
+          location: 'Sự kiện Ch.' + ms.chapter + ' — ' + (member ? entity.name + ' › ' : '') + owner.name,
+          snippet,
+        },
+      };
+    }
+  }
+}
+
 export function searchNovelData(novel, q, res) {
   const normalizedQuery = normalizeSearchQuery(q);
   if (!normalizedQuery || !novel?.data) return;
@@ -77,19 +103,9 @@ export function searchNovelData(novel, q, res) {
                 location: `Hồ sơ: ${ent.name}`,
                 snippet: ent.info || ent.name,
               });
-            ent.milestones?.forEach((ms) => {
-              const milestoneText = [ms.title, ms.event].filter((x) => typeof x === 'string' && x.trim()).join('\n');
-              if (includesNormalized(milestoneText, normalizedQuery))
-                res.push({
-                  novelId: novel.id,
-                  tabLonId: lonId,
-                  tabNhoId: nhoId,
-                  entityId: ent.id,
-                  novelTitle: novel.title,
-                  location: `Sự kiện Ch.${ms.chapter} — ${ent.name}`,
-                  snippet: ms.title ? `${ms.title}\n${ms.event || ''}`.trim() : ms.event,
-                });
-            });
+            for (const row of milestoneSearchRows(novel, lonId, nhoId, ent)) {
+              if (row.haystack.includes(normalizedQuery)) res.push(row.result);
+            }
           });
         }
         Object.keys(nhoData).forEach((key) => {
@@ -172,22 +188,7 @@ export function buildNovelSearchIndex(novel) {
             snippet: ent.info || ent.name,
           },
         });
-        (ent.milestones || []).forEach((ms) => {
-          const milestoneText = [ms?.title, ms?.event].filter((x) => typeof x === 'string' && x.trim()).join('\n');
-          if (!milestoneText) return;
-          rows.push({
-            haystack: normalizeSearchText(milestoneText),
-            result: {
-              novelId: novel.id,
-              tabLonId: lonId,
-              tabNhoId: nhoId,
-              entityId: ent.id,
-              novelTitle: novel.title,
-              location: `Sự kiện Ch.${ms.chapter} — ${ent.name}`,
-              snippet: ms.title ? `${ms.title}\n${ms.event || ''}`.trim() : ms.event,
-            },
-          });
-        });
+        for (const row of milestoneSearchRows(novel, lonId, nhoId, ent)) rows.push(row);
       });
       Object.keys(nhoData).forEach((key) => {
         const v = nhoData[key];
@@ -273,7 +274,7 @@ export function countEntitiesInNovel(novelData) {
       const ents = tabData?.entities || [];
       let msHere = 0;
       ents.forEach((e) => {
-        msHere += (e.milestones?.length || 0);
+        for (const owner of timelineOwners(e)) msHere += owner.milestones?.length || 0;
       });
       entities += ents.length;
       milestones += msHere;
@@ -287,14 +288,14 @@ export function countEntitiesInNovel(novelData) {
       }
     });
   });
-  return { entities, milestones, byTab };
+  return { entities, milestones, byTab, includesMemberMilestones: true };
 }
 
 export function dedupeDeepSearchResults(res) {
   const seen = new Set();
   return res
     .filter((r) => {
-      const key = `${r.novelId}__${r.location}__${(r.snippet || '').substring(0, 30)}`;
+      const key = r.memberId ? JSON.stringify([r.novelId, r.tabLonId, r.tabNhoId, r.entityId, r.memberId, r.milestoneId]) : `${r.novelId}__${r.location}__${(r.snippet || '').substring(0, 30)}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;

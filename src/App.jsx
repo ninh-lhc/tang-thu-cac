@@ -90,7 +90,6 @@ import {
   reparentMemberChildrenOnDelete,
 } from './lib/entityMemberTree.js';
 import { resolveEntityPageForSelection } from './lib/entitySelectionPage.js';
-import { reconcileRetiredWikiAliases } from './lib/retiredWikiAliases.js';
 import {
   moveEntityAcrossCollectionTabs,
   promoteEntityMemberToCollectionCard,
@@ -130,7 +129,7 @@ import { resolveXrefTargetCollectionTab } from './lib/xrefChonMucThuThap.js';
 import { buildWikiLinkMatcher } from './lib/wikiLinkMatcher.js';
 import { buildStatusTierLabelSet } from './lib/wikiHierarchyLinkGuard.js';
 import { findEquivalentEntityByName, mergeAliasText } from './lib/entityNameIdentity.js';
-import { milestoneHasAppliedRename } from './lib/entityRename.js';
+import { milestoneHasAppliedRename, validateEntityRename, formatEntityRenameCollisionMessage } from './lib/entityRename.js';
 import { exportEntityProfilePdf } from './entityProfilePrint.js';
 import { isMapCollectionScope, syncAllMapHierarchyAutoBlocks } from './lib/mapHierarchySync.js';
 import {
@@ -1297,32 +1296,34 @@ export default function App() {
     let cancelled = false;
     const root = dirHandle;
     const run = async () => {
-      const need = novelsMetadata.filter((m) => !novelStatsByIdRef.current[m.id]);
+      const need = novelsMetadata.filter((m) => !novelStatsByIdRef.current[m.id]?.includesMemberMilestones);
       if (need.length === 0 || cancelled) return;
       setIsStatsBackfilling(true);
       try {
-        const acc = { ...novelStatsByIdRef.current };
         const chunk = 2;
         for (let i = 0; i < need.length; i += chunk) {
           if (cancelled) return;
           const batch = need.slice(i, i + chunk);
-          await Promise.all(
+          const refreshed = await Promise.all(
             batch.map(async (meta) => {
               try {
                 const loaded = await loadNovelData(meta, root);
-                acc[meta.id] = loaded?.novel
-                  ? countEntitiesInNovel(loaded.novel)
-                  : { entities: 0, milestones: 0, byTab: [] };
+                return loaded?.novel ? [meta.id, countEntitiesInNovel(loaded.novel)] : null;
               } catch {
-                acc[meta.id] = { entities: 0, milestones: 0, byTab: [] };
+                return null;
               }
             })
           );
-          novelStatsByIdRef.current = { ...acc };
-          setNovelStatsById({ ...acc });
+          if (cancelled) return;
+          const next = { ...novelStatsByIdRef.current };
+          for (const entry of refreshed) {
+            if (entry && !next[entry[0]]?.includesMemberMilestones) next[entry[0]] = entry[1];
+          }
+          novelStatsByIdRef.current = next;
+          setNovelStatsById(next);
         }
         if (!cancelled) {
-          await syncIndex(novelsMetadataRef.current, globalTabsConfigRef.current, root, acc);
+          await syncIndex(novelsMetadataRef.current, globalTabsConfigRef.current, root, novelStatsByIdRef.current);
         }
       } finally {
         setIsStatsBackfilling(false);
@@ -1735,13 +1736,17 @@ export default function App() {
       }
       const memberId = safeString(dest?.memberId || dest?.childId).trim();
       if (memberId) {
+        if (dest.milestoneId) {
+          setActiveTabLon(dest.lonId);
+          setActiveTabNho(dest.nhoId);
+        }
         setEntityMemberQuickViewDest({ ...dest, memberId });
         return;
       }
       setEntityMemberQuickViewDest(null);
       navigateToEntity(dest);
     },
-    [entityMap, navigateToEntity, selectedEntityId]
+    [entityMap, navigateToEntity, selectedEntityId, setActiveTabLon, setActiveTabNho]
   );
   const openEntityMemberParent = useCallback(() => {
     if (!entityMemberQuickView) return;
@@ -2127,19 +2132,29 @@ export default function App() {
   };
 
   const handleSaveEntityMember = useCallback(
-    async (memberDraft, options = {}) => {
+    (memberDraft, options = {}) => {
       if (!selectedEntityId || !activeTabLon) {
         showToast('Hãy chọn một thẻ cha trước khi lưu thẻ con.', 'warning');
-        return;
+        return false;
       }
       const normalized = normalizeEntityMemberInput(memberDraft, { generateId });
       const memberName = toDisplayTitleCase(normalized.name) || normalized.name;
       if (!memberName) {
         showToast('Điền tên thẻ con trước khi lưu.', 'warning');
-        return;
+        return false;
       }
       let savedMode = 'create';
       const savedId = normalized.id;
+      const novel = activeNovelDataRef.current;
+      const previous = novel?.data?.[activeTabLon]?.[activeTabNho || 'default']?.entities
+        ?.find((entity) => entity.id === selectedEntityId)?.members?.find((member) => member.id === savedId);
+      if (previous && previous.name !== memberName) {
+        const check = validateEntityRename(novel, { entityId: selectedEntityId, memberId: savedId, currentName: previous.name }, memberName);
+        if (!check.ok) {
+          showToast(check.message || formatEntityRenameCollisionMessage(memberName, check.collision), 'warning');
+          return false;
+        }
+      }
       const savedMember = {
         ...normalized,
         id: savedId,
@@ -2162,11 +2177,6 @@ export default function App() {
               ...mergeEntityMemberUpdate(prev, savedMember, {
                 replaceNotes: options?.replaceNotes === true,
               }),
-              wikiRetiredAliases: reconcileRetiredWikiAliases(
-                prev.alias,
-                savedMember.alias,
-                prev.wikiRetiredAliases
-              ),
               parentId: savedMember.parentId || prev.parentId,
               sortOrder: Number.isFinite(Number(savedMember.sortOrder))
                 ? savedMember.sortOrder
@@ -2189,18 +2199,16 @@ export default function App() {
       });
       if (saveOutcome === false) {
         showToast('Không lưu được thẻ con vì chưa có truyện đang mở.', 'error');
-        return;
+        return false;
       }
-      const syncResult = await awaitNovelUpdateSync(saveOutcome);
-      if (!syncResult.ok) return;
-      showToast(
-        savedMode === 'update'
+      return awaitNovelUpdateSync(saveOutcome).then(({ ok }) => {
+        if (ok) showToast(savedMode === 'update'
           ? `Đã cập nhật hồ sơ ${memberName}.`
-          : `Đã thêm ${memberName} vào thẻ ${safeString(selectedEntity?.name) || 'đang chọn'}.`,
-        'success'
-      );
+          : `Đã thêm ${memberName} vào thẻ ${safeString(selectedEntity?.name) || 'đang chọn'}.`, 'success');
+        return ok;
+      });
     },
-    [activeTabLon, activeTabNho, selectedEntityId, selectedEntity?.name, updateActiveNovelData, showToast]
+    [activeNovelDataRef, activeTabLon, activeTabNho, selectedEntityId, selectedEntity?.name, updateActiveNovelData, showToast]
   );
 
   const handleMoveEntityMember = useCallback(
@@ -2654,14 +2662,14 @@ export default function App() {
     // Build dest from result fields (ModalDeepSearch trả về tabLonId/tabNhoId/entityId, không phải result.dest)
     const buildDest = (r) => {
       if (!r.tabLonId) return null;
-      return { lonId: r.tabLonId, nhoId: r.tabNhoId || null, conId: r.tabConId || null, entityId: r.entityId || null };
+      return { lonId: r.tabLonId, nhoId: r.tabNhoId || null, conId: r.tabConId || null, entityId: r.entityId || null, memberId: r.memberId, milestoneId: r.milestoneId, novelId: r.novelId };
     };
     const dest = buildDest(result);
     if (result.novelId !== activeNovelData?.id) {
       const meta = novelsMetadata.find(m => m.id === result.novelId);
       if (meta) {
-        if (dest) pendingNavRef.current = dest;
-        handleSelectNovel(meta);
+        pendingNavRef.current = dest;
+        handleSelectNovel(meta, dest || undefined);
       }
     } else {
       if (dest) handleNavigate(dest);
@@ -4040,7 +4048,7 @@ export default function App() {
 
   const pendingNavRef = useRef(null);
   useEffect(() => {
-    if (pendingNavRef.current && activeNovelData) {
+    if (pendingNavRef.current && pendingNavRef.current.novelId === activeNovelData?.id) {
       const dest = pendingNavRef.current;
       pendingNavRef.current = null;
       handleNavigate(dest);

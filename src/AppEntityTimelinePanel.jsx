@@ -8,6 +8,7 @@ import React, { memo, useState, useRef, useEffect } from 'react';
 import { useVirtualizer } from '@tanstack/react-virtual';
 import { History, Plus, Edit2, Trash2, Clock, Sparkles, ChevronLeft, ChevronRight, Pin } from 'lucide-react';
 import { readProfileBaselineMilestoneId } from './lib/promoteMilestoneToBaseline.js';
+import { readMilestoneIdentity } from './lib/timelineMilestone.js';
 import { DEFAULT_ENTITY_FIELDS, FALLBACK_IMG, resolveFieldsTemplate } from './MasterEngines.js';
 import { AsyncLocalImage, safeString, processInline, generateId } from './MasterUtils.jsx';
 import { renderEntityNotesMarkdown } from './lib/renderEntityNotesMarkdown.jsx';
@@ -457,11 +458,11 @@ export const AppEntityTimelinePanel = memo(function AppEntityTimelinePanel({
             currentTabConfig && activeTabLon
               ? resolveFieldsTemplate(currentTabConfig, activeTabLon, currentTabConfig._parentLabel || '')
               : currentTabConfig?.fieldsTemplate || DEFAULT_ENTITY_FIELDS;
-          const mergedAvatar = selectedMs.snapshot?.avatar || selectedEntity.avatar;
           const fieldIds = fields.map((f) => f.id);
           const chronMilestones = milestonesSorted.slice().reverse(); // oldest -> newest
           const selectedChronIndex = chronMilestones.findIndex((m) => m.id === selectedMilestoneId);
           const prevChronIndex = selectedChronIndex - 1;
+          const { name: periodName, avatar: mergedAvatar } = readMilestoneIdentity(selectedEntity, chronMilestones, selectedChronIndex);
 
           const renderInlineFieldValue = (text, valueClassName = '') => (
             <div className={`leading-relaxed line-clamp-4 ${valueClassName}`}>
@@ -587,11 +588,11 @@ export const AppEntityTimelinePanel = memo(function AppEntityTimelinePanel({
                         <AsyncLocalImage filename={mergedAvatar.replace('local_image:', '')} alt="avatar" dirHandle={currentContextDirHandle} className="w-full h-full object-cover transition-transform duration-500 group-hover/avatar:scale-110" />
                       ) : <img src={mergedAvatar} className="w-full h-full object-cover transition-transform duration-500 group-hover/avatar:scale-110" alt="avatar" onError={(e) => { e.target.onerror = null; e.target.src = FALLBACK_IMG; }} />
                     ) : (
-                      <span className="text-3xl font-bold text-amber-500">{safeString(selectedEntity.name).charAt(0)}</span>
+                      <span className="text-3xl font-bold text-amber-500">{safeString(periodName).charAt(0)}</span>
                     )}
                   </div>
                   <div>
-                    <h4 className="text-2xl font-heading font-bold text-amber-100 mb-1">{safeString(selectedEntity.name)}</h4>
+                    <h4 className="text-2xl font-heading font-bold text-amber-100 mb-1">{safeString(periodName)}</h4>
                     <p className="text-xs text-amber-600/80 font-serif italic mb-2">Trạng thái được ghi nhận lúc chương {safeString(selectedMs.chapter)}.</p>
                     {selectedMs.snapshot?.avatar && <span className="px-2 py-1 bg-amber-900/30 text-amber-400 text-[10px] rounded border border-amber-700/50">Có thay đổi hình dáng</span>}
                   </div>

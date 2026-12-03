@@ -7,6 +7,17 @@ import {
   validateMilestoneChapterEdit, validateTimelineRenameChapter,
 } from './entityRename.js';
 
+export function readMilestoneIdentity(entity, chronological, index) {
+  const milestone = chronological[index];
+  const history = (entity.renameHistory || []).filter((row) => Number.isFinite(row.chapter))
+    .sort((a, b) => a.chapter - b.chapter);
+  const name = history.findLast((row) => row.chapter <= milestone.chapter)?.newName
+    || history[0]?.oldName || entity.name;
+  const avatar = chronological.slice(0, index + 1).findLast((row) => row.snapshot?.avatar)?.snapshot.avatar
+    || entity.avatar;
+  return { name, avatar };
+}
+
 export function saveTimelineMilestone(entity, form, snapshot, { novel, dest, id, nextName, aliasAccess }) {
   const milestones = entity.milestones || [];
   const existing = form.id ? milestones.find((row) => row.id === form.id) : null;

@@ -686,8 +686,7 @@ export const AppEntityMembersPanel = memo(function AppEntityMembersPanel({
   const handleSubmit = (event) => {
     event?.preventDefault?.();
     // Basic-profile saves preserve notes by default at the persistence boundary.
-    onSaveMember?.(draft);
-    closeForm();
+    if (onSaveMember?.(draft) !== false) closeForm();
   };
 
   const handleSaveLabels = (event) => {

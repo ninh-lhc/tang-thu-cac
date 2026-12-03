@@ -6,6 +6,9 @@
  */
 
 import { normalizeMemberKind } from './entityMemberKind.js';
+import { mergeAliasText } from './entityNameIdentity.js';
+import { removeNameFromAliasText } from './entityRename.js';
+import { reconcileRetiredWikiAliases } from './retiredWikiAliases.js';
 
 const MEMBER_NAME_SPLIT_RE = /[,/|()]/;
 
@@ -73,6 +76,11 @@ export function normalizeEntityMemberInput(input, { generateId } = {}) {
  */
 export function mergeEntityMemberUpdate(previous, next, { replaceNotes = false } = {}) {
   const merged = { ...previous, ...next };
+  if (previous.name && next.name && previous.name !== next.name) {
+    merged.alias = removeNameFromAliasText(mergeAliasText(merged.alias, previous.name), next.name);
+  }
+  merged.wikiRetiredAliases = reconcileRetiredWikiAliases(previous.alias, merged.alias, previous.wikiRetiredAliases)
+    .filter((name) => name.toLowerCase() !== safeText(merged.name).toLowerCase());
   if (!replaceNotes) {
     merged.info = safeText(previous?.info);
     merged.wikiLinkOptOuts = normalizeMemberWikiLinkOptOuts(previous?.wikiLinkOptOuts);
@@ -140,6 +148,7 @@ export function findEntityMemberInNovel(activeNovelData, dest) {
     nhoId,
     entityId,
     memberId,
+    initialMilestoneId: dest.milestoneId || null,
     parentLabel: safeText(parentEntity.name),
     tabLabel: safeText(nhoConfig?.label || nhoId),
     lonLabel: safeText(lonConfig?.label || lonId),

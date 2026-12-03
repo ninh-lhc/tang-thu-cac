@@ -97,15 +97,11 @@ export async function loadPersistedDeepSearchIndex(namespace, novelId) {
         const req = store.get(key);
         req.onsuccess = () => {
           const value = req.result;
-          if (value && typeof value === 'object') {
-            store.put(
-              {
-                ...value,
-                updatedAt: Date.now(),
-              },
-              key
-            );
+          if (value?.indexVersion !== 2) {
+            resolve(null);
+            return;
           }
+          store.put({ ...value, updatedAt: Date.now() }, key);
           resolve(Array.isArray(value?.rows) ? value.rows : null);
         };
         req.onerror = () => reject(req.error || new Error('Failed to read deep search cache'));
@@ -124,6 +120,7 @@ export async function savePersistedDeepSearchIndex(namespace, novelId, rows) {
         const store = tx.objectStore(STORE_NAME);
         store.put(
           {
+            indexVersion: 2,
             rows,
             updatedAt: Date.now(),
           },

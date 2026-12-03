@@ -12,7 +12,7 @@ import { buildEntityNameLookup, resolveEntityLookup } from './lib/entityWikiLook
 
 afterEach(cleanup);
 
-function openMember(memberPatch = {}) {
+function openMember(memberPatch = {}, milestoneId) {
   const sibling = { id: 'sibling', name: 'Kim Long', alias: 'Long Vương' };
   const parent = {
     id: 'parent', name: 'Thanh Sơn', milestones: [{ id: 'parent-ms', chapter: 4 }],
@@ -20,6 +20,7 @@ function openMember(memberPatch = {}) {
   };
   const ref = { current: { id: 'novel', data: { a: { b: { entities: [parent] } } } } };
   const dest = { lonId: 'a', nhoId: 'b', entityId: parent.id, memberId: 'child' };
+  if (milestoneId) dest.milestoneId = milestoneId;
   const showToast = vi.fn();
   const onNavigate = vi.fn();
   let view;
@@ -38,11 +39,18 @@ function openMember(memberPatch = {}) {
   const change = (element, value) => fireEvent.change(element, { target: { value } });
   const eventField = () => view.getByTestId('modal-milestone-root').querySelector('#milestone-event-editor');
   const member = () => findEntityMemberInNovel(ref.current, dest).member;
-  click('Dòng thời gian');
+  if (!milestoneId) click('Dòng thời gian');
   return { view, click, change, eventField, member, ref, dest, showToast, onNavigate, parent, sibling };
 }
 
 describe('timeline của hồ sơ con', () => {
+  it('opens the requested event directly from a library search destination', () => {
+    const { view } = openMember({ milestones: [
+      { id: 'early', chapter: 2, title: 'Mốc cần tìm', event: 'Đã chọn đúng mốc.' },
+      { id: 'latest', chapter: 12, title: 'Mốc mới nhất', event: 'Sự kiện khác.' },
+    ] }, 'early');
+    expect(view.getByRole('heading', { name: 'Mốc cần tìm' })).toBeTruthy();
+  });
   it('keeps a rejected draft, preserves both wiki names and selects the saved milestone', () => {
     const { click, change, view, eventField, member, ref, dest, showToast, onNavigate, parent, sibling } = openMember();
     click('Thêm mốc');

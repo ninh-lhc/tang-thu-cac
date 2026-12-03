@@ -15,9 +15,9 @@ import { awaitNovelUpdateSync } from './lib/patchNovelData.js';
 export function AppModalMemberTimeline({
   profile, novelId, activeNovelDataRef, updateActiveNovelData, setLightboxSrc, editorProps, ...profileProps
 }) {
-  const [showTimeline, setShowTimeline] = useState(false);
+  const [showTimeline, setShowTimeline] = useState(Boolean(profile.initialMilestoneId));
   const [notesMode, setNotesMode] = useState('original');
-  const [selectedId, setSelectedId] = useState(null);
+  const [selectedId, setSelectedId] = useState(profile.initialMilestoneId || null);
   const [editing, setEditing] = useState(null);
   const [editorOpen, setEditorOpen] = useState(false);
   const [confirm, setConfirm] = useState(null);

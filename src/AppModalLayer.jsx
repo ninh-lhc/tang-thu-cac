@@ -191,7 +191,7 @@ export function AppModalLayer({
   return (
     <Suspense fallback={null}>
       {entityMemberQuickView && <AppModalMemberTimeline
-        key={JSON.stringify([activeNovelData?.id, entityMemberQuickView.lonId, entityMemberQuickView.nhoId, entityMemberQuickView.entityId, entityMemberQuickView.memberId])}
+        key={JSON.stringify([activeNovelData?.id, entityMemberQuickView.lonId, entityMemberQuickView.nhoId, entityMemberQuickView.entityId, entityMemberQuickView.memberId, entityMemberQuickView.initialMilestoneId])}
         profile={entityMemberQuickView}
         novelId={activeNovelData?.id}
         activeNovelDataRef={activeNovelDataRef}
