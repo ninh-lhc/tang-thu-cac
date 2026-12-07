@@ -3,6 +3,7 @@
 // Theo dõi cả hai bản index để phát hiện việc âm thầm xóa truyện sau khi đã tìm thấy.
 import React, { StrictMode } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
 import { afterEach, expect, it, vi } from 'vitest';
 import App from './App.jsx';
 import { clearPersistedDirectoryHandle, loadPersistedDirectoryHandle } from './lib/directoryHandleStore.js';
@@ -108,6 +109,21 @@ it('preserves an indexed folder whose manifest is still syncing', async () => {
   expect((await readNovelCatalog(root)).snapshot.metadata).toEqual([entry]);
 });
 
+it('blocks a remembered folder containing both catalogs without rewriting Story data', async () => {
+  const index = { metadata: [entry] };
+  const files = {
+    'index.json': jsonFile(index),
+    'game-catalog.json': jsonFile({ schemaKind: 'ttc-game-catalog', games: [] }),
+    'Moved': directory({ 'renamed.json': jsonFile(story) }),
+  };
+  vi.mocked(loadPersistedDirectoryHandle).mockResolvedValue(directory(files));
+  render(<StrictMode><App /></StrictMode>);
+  expect(await screen.findByText(/thư mục này có danh mục Game/i)).toBeTruthy();
+  expect(screen.queryAllByText(story.title)).toHaveLength(0);
+  expect(files['index.json'].json()).toEqual(index);
+  expect(files['index.backup.json']).toBeUndefined();
+});
+
 it('remembers a temporarily denied folder and reopens it with read permission alone', async () => {
   const files = {
     'index.json': jsonFile({ metadata: [entry], novelStats: { n1: {} } }),
@@ -128,6 +144,31 @@ it('remembers a temporarily denied folder and reopens it with read permission al
   render(<App />);
   await waitFor(() => expect(screen.getAllByText(entry.title).length).toBeGreaterThan(0));
   expect(files['index.backup.json']).toBeUndefined();
+  expect(picker).not.toHaveBeenCalled();
+});
+
+it('requests access to the remembered Truyện folder without reopening the picker', async () => {
+  const root = directory({
+    'index.json': jsonFile({ metadata: [entry] }),
+    [story.title]: directory({ 'story.json': jsonFile(story) }),
+  }, 'OneDrive - Truyện');
+  root.queryPermission = vi.fn(async () => 'prompt');
+  root.requestPermission = vi.fn(async () => {
+    root.queryPermission.mockResolvedValue('granted');
+    return 'granted';
+  });
+  const picker = vi.fn();
+  vi.stubGlobal('showDirectoryPicker', picker);
+  vi.mocked(loadPersistedDirectoryHandle).mockResolvedValue(root);
+
+  render(<StrictMode><App /></StrictMode>);
+  const grant = await screen.findByRole('button', { name: 'Cho phép truy cập lại' });
+  expect(screen.getByText('Cần cấp quyền cho thư mục Truyện «OneDrive - Truyện».')).toBeTruthy();
+  expect(root.requestPermission).not.toHaveBeenCalled();
+  grant.focus();
+  await userEvent.setup().keyboard('{Enter}');
+  await waitFor(() => expect(screen.getAllByText(entry.title).length).toBeGreaterThan(0));
+  expect(root.requestPermission).toHaveBeenCalledWith({ mode: 'readwrite' });
   expect(picker).not.toHaveBeenCalled();
 });
 

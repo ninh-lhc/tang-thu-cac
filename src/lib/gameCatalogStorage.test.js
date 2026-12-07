@@ -71,8 +71,14 @@ describe('gameCatalogStorage', () => {
     const source = readFileSync(path.resolve('src/lib/gameCatalogStorage.js'), 'utf8');
     expect(source).not.toMatch(/directoryHandleStore|useAppPersistence|tangthu_|last_root_directory/);
     expect(source).not.toMatch(/['"]index\.json['"].*create:\s*true/);
-    expect(source).toContain(GAME_CATALOG_FILE_NAME);
-    expect(source).toContain(GAME_CATALOG_BACKUP_FILE_NAME);
+  });
+
+  it('detects a Game backup without a primary catalog', async () => {
+    const dir = createMemoryDirectory({ [GAME_CATALOG_BACKUP_FILE_NAME]: '{}' });
+    expect(await inspectGameRoot(dir)).toMatchObject({
+      ok: true, looksLikeStoryRoot: false, hasCatalog: false, hasCatalogBackup: true,
+    });
+    expect(dir.writes).toEqual([]);
   });
 
   it('inspects story roots without writing', async () => {

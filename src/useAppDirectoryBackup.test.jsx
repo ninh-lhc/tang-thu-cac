@@ -68,6 +68,18 @@ it('nạp truyện từ danh mục dự phòng khi index chính bị hỏng', as
   expect(savePersistedDirectoryHandle).toHaveBeenCalledWith(folder);
 });
 
+it.each(['game-catalog.json', 'game-catalog.backup.json'])(
+  'từ chối thư mục có %s trước khi kết nối hay ghi danh mục Truyện', async (fileName) => {
+    const { props, connect } = setup({ [fileName]: '{}' });
+    vi.mocked(savePersistedDirectoryHandle).mockClear();
+    await connect();
+    expect(props.showToast).toHaveBeenCalledWith(expect.stringContaining('danh mục Game'), 'error');
+    expect(props.setDirHandle).not.toHaveBeenCalled();
+    expect(props.syncIndex).not.toHaveBeenCalled();
+    expect(savePersistedDirectoryHandle).not.toHaveBeenCalled();
+  },
+);
+
 it('dựng lại danh mục rỗng từ file truyện trong thư mục con', async () => {
   const novel = { id: 'n1', title: 'Truyện cũ', storageLayout: 'sharded' };
   const { props, folder, connect } = setup({

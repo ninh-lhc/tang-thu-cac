@@ -16,6 +16,7 @@ import {
   initializeEmptyGameCatalog,
   inspectGameRoot,
   readGameCatalog,
+  STORY_ROOT_REJECTED_MESSAGE,
 } from './lib/gameCatalogStorage.js';
 
 /** @typedef {'booting'|'disconnected'|'connected'|'catalog_missing'|'needs_permission'|'unsupported'|'error'} GameDirectoryStatus */
@@ -26,7 +27,7 @@ function defaultShowDirectoryPicker() {
     error.code = 'unsupported';
     throw error;
   }
-  return window.showDirectoryPicker({ mode: 'readwrite' });
+  return window.showDirectoryPicker({ id: 'ttc-game', mode: 'readwrite' });
 }
 
 async function queryWritePermission(handle) {
@@ -77,6 +78,10 @@ export function useGameDirectory(options = {}) {
 
   const applyCatalogRead = useCallback(async (handle) => {
     const readResult = await readGameCatalog(handle);
+    if (readResult.reason === 'story_root_rejected' && dirHandleRef.current === handle) {
+      dirHandleRef.current = null;
+      setRootLabel('');
+    }
     if (readResult.ok) {
       setCatalog(readResult.catalog);
       setStatus('connected');
@@ -197,10 +202,7 @@ export function useGameDirectory(options = {}) {
         return { ok: false, reason: inspected.reason };
       }
       if (inspected.looksLikeStoryRoot) {
-        setErrorState(
-          'Thư mục này có vẻ là dữ liệu Truyện (có index.json hoặc index.backup.json). Hãy chọn thư mục Game khác. Không ghi gì vào thư mục đó.',
-          'error'
-        );
+        setErrorState(STORY_ROOT_REJECTED_MESSAGE);
         return { ok: false, reason: 'story_root_rejected' };
       }
 
@@ -255,7 +257,7 @@ export function useGameDirectory(options = {}) {
         setMessage('Vẫn chưa có quyền truy cập thư mục Game. Không ghi file.');
         return { ok: false, reason: 'permission_denied' };
       }
-      return applyCatalogRead(handle);
+      return await applyCatalogRead(handle);
     } finally {
       setBusy(false);
     }

@@ -16,8 +16,8 @@ import {
   writeLocalStringSafe,
 } from './storageSafe.js';
 import {
-  isPersistedDirectoryHandleUsable,
   loadPersistedDirectoryHandle,
+  queryPersistedDirectoryReadPermission,
 } from './lib/directoryHandleStore.js';
 import {
   mergeBundledGenreTabsTemplatesInto,
@@ -272,56 +272,84 @@ export function useAppShellState() {
     };
 
     const browserLibraryPending = readLocalString('tangthu_storage_mode', '') === 'browser';
-    const run = async () => {
-      let storedHandle = null;
-      let restoredConnection = false;
-      let hydratedFromDisk = false;
+    const restoreConnection = async (handle) => {
+      const hydrated = await awaitIndexSnapshotFromHandle(handle);
+      if (!hydrated || cancelled) return false;
+      setDirHandle(handle);
+      const label = safeString(handle.name || '').trim();
+      showToast(label ? `Đã kết nối lại thư mục Truyện «${label}».` : 'Đã kết nối lại thư mục Truyện.');
+      return true;
+    };
 
+    const offerDirectoryPermission = (handle) => {
+      const label = safeString(handle.name || '').trim();
+      showToast(
+        label ? `Cần cấp quyền cho thư mục Truyện «${label}».` : 'Cần cấp quyền cho thư mục Truyện đã lưu.',
+        'warning',
+        {
+          actionLabel: 'Cho phép truy cập lại',
+          durationMs: 0,
+          onAction: async () => {
+            if (cancelled) return;
+            try {
+              const permission = await handle.requestPermission({ mode: 'readwrite' });
+              if (cancelled) return;
+              if (permission !== 'granted') {
+                offerDirectoryPermission(handle);
+                return;
+              }
+              if (!await restoreConnection(handle) && !cancelled) {
+                showToast('Không tìm thấy danh mục Truyện trong thư mục đã lưu.', 'error');
+              }
+            } catch (error) {
+              if (!cancelled) showToast(
+                error?.code === 'game_root_rejected' ? error.message : 'Không thể mở lại thư mục Truyện đã lưu.',
+                'error'
+              );
+            }
+          },
+        }
+      );
+    };
+
+    const run = async () => {
       try {
         const handleLoadPromise = loadPersistedDirectoryHandle();
-        let handleMaybe = await withTimeout(handleLoadPromise, 2500);
-        if (handleMaybe === null) handleMaybe = await handleLoadPromise;
-        storedHandle = handleMaybe;
+        const storedHandle = await withTimeout(handleLoadPromise, 2500) ?? await handleLoadPromise;
         if (cancelled) return;
 
         if (storedHandle) {
-          const usablePromise = isPersistedDirectoryHandleUsable(storedHandle);
-          let usable = await withTimeout(usablePromise, 1500);
-          if (usable === null) usable = await usablePromise;
+          const permissionPromise = queryPersistedDirectoryReadPermission(storedHandle);
+          const permission = await withTimeout(permissionPromise, 1500) ?? await permissionPromise;
           if (cancelled) return;
-          if (usable) {
-            hydratedFromDisk = await awaitIndexSnapshotFromHandle(storedHandle);
-            if (cancelled) return;
-            if (hydratedFromDisk) {
-              restoredConnection = true;
-              setDirHandle(storedHandle);
-            }
+          if (permission === 'granted' && await restoreConnection(storedHandle)) return;
+          if (cancelled) return;
+          if (permission !== 'granted' && typeof storedHandle.requestPermission === 'function') {
+            loadShadowSnapshot();
+            offerDirectoryPermission(storedHandle);
+            return;
           }
         }
 
-        if (!cancelled && !hydratedFromDisk) {
+        if (!cancelled) {
           loadShadowSnapshot();
           if (browserLibraryPending) {
             showToast('Truyện đang nằm trong trình duyệt. Kết nối một thư mục để chuyển chúng sang máy.', 'warning');
           }
         }
       } catch (error) {
-        console.warn('[TTC] Failed to restore directory connection:', error);
-        if (!cancelled) loadShadowSnapshot();
+        if (error?.code !== 'game_root_rejected') {
+          console.warn('[TTC] Failed to restore directory connection:', error);
+        }
+        if (!cancelled) {
+          loadShadowSnapshot();
+          if (error?.code === 'game_root_rejected') showToast(error.message, 'warning');
+        }
       } finally {
         clearTimeout(forceStopOverlayTimer);
         if (!cancelled) {
           finished = true;
           setIsDirectoryConnectionBootstrapping(false);
-          if (restoredConnection) {
-            const restoredLabel = safeString(storedHandle?.name || '').trim();
-            showToast(
-              restoredLabel
-                ? `Đã khôi phục thư mục "${restoredLabel}" từ lần trước.`
-                : 'Đã khôi phục thư mục đã kết nối từ lần trước.',
-              'success'
-            );
-          }
         }
       }
     };

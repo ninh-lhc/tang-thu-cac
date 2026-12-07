@@ -132,9 +132,12 @@ describe('useGameDirectory', () => {
     expect(saved.games).toEqual([]);
   });
 
-  it('rejects story-looking roots without writing or saving handle', async () => {
+  it.each([
+    [STORY_INDEX_FILE_NAME, '{}'],
+    ['db.json', JSON.stringify({ novels: [] })],
+  ])('rejects story roots with %s without writing or saving the handle', async (fileName, payload) => {
     const user = userEvent.setup();
-    const dir = createMemoryDirectory({ [STORY_INDEX_FILE_NAME]: '{}' });
+    const dir = createMemoryDirectory({ [fileName]: payload });
     const saveGameDirectoryHandle = vi.fn(async () => ({ ok: true }));
     render(
       <HookProbe
@@ -154,6 +157,30 @@ describe('useGameDirectory', () => {
     expect(saveGameDirectoryHandle).not.toHaveBeenCalled();
     expect(screen.getByTestId('message').textContent).toMatch(/Truyện|index\.json/i);
   });
+
+  it.each(['granted', 'prompt'])(
+    'blocks a remembered Game folder containing a Story index with permission %s', async (permission) => {
+      const dir = createMemoryDirectory({
+        'index.backup.json': '{}',
+        [GAME_CATALOG_FILE_NAME]: JSON.stringify({
+          schemaKind: GAME_CATALOG_SCHEMA_KIND,
+          dataVersion: GAME_DATA_VERSION,
+          games: [],
+        }),
+      });
+      dir.queryPermission.mockResolvedValue(permission);
+      render(<HookProbe options={{ loadGameDirectoryHandle: async () => ({ ok: true, handle: dir }) }} />);
+
+      if (permission === 'prompt') {
+        await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('needs_permission'));
+        await userEvent.setup().click(screen.getByRole('button', { name: 'permission' }));
+      }
+      await waitFor(() => expect(screen.getByTestId('status').textContent).toBe('error'));
+      expect(screen.getByTestId('message').textContent).toContain('danh mục Truyện');
+      expect(screen.getByTestId('games-count').textContent).toBe('none');
+      expect(dir.writes).toEqual([]);
+    },
+  );
 
   it('reads a valid existing catalog and rejects corrupt catalog without overwrite', async () => {
     const user = userEvent.setup();

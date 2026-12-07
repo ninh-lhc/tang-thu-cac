@@ -4,8 +4,16 @@
  * Chỉ đọc file mô tả truyện, không đọc shard nội dung.
  */
 import { NOVEL_STORAGE_SHARDED, novelManifestBaseNameCandidates } from './novelDiskLayout.js';
+import { findGameCatalogFiles } from './workspaceDirectoryMarkers.js';
 
 export async function readNovelCatalog(root) {
+  const { hasCatalog, hasCatalogBackup } = await findGameCatalogFiles(root);
+  if (hasCatalog || hasCatalogBackup) {
+    const error = new Error('Thư mục này có danh mục Game. Hãy chọn thư mục riêng cho Truyện.');
+    error.code = 'game_root_rejected';
+    throw error;
+  }
+
   let snapshot;
   let backup;
   let readError;

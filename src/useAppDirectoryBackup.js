@@ -94,7 +94,7 @@ export function useAppDirectoryBackup({
     }
 
     try {
-      const pickedDirHandle = await window.showDirectoryPicker({ mode: 'readwrite' });
+      const pickedDirHandle = await window.showDirectoryPicker({ id: 'ttc-story', mode: 'readwrite' });
       const { snapshot, readError } = await readNovelCatalog(pickedDirHandle);
 
       if (!snapshot) {
@@ -204,7 +204,10 @@ export function useAppDirectoryBackup({
       }
     } catch (error) {
       if (error?.name !== 'AbortError') {
-        showToast('Không thể kết nối thư mục lưu truyện.', 'error');
+        showToast(
+          error?.code === 'game_root_rejected' ? error.message : 'Không thể kết nối thư mục lưu truyện.',
+          'error'
+        );
       }
     }
   }, [

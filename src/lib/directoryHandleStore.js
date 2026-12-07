@@ -151,14 +151,13 @@ export async function clearPersistedDirectoryHandle() {
   }
 }
 
-export async function isPersistedDirectoryHandleUsable(handle) {
-  if (!handle || handle === 'LOCAL_STORAGE') return false;
-  if (typeof handle.queryPermission !== 'function') return true;
+export async function queryPersistedDirectoryReadPermission(handle) {
+  if (!handle || handle === 'LOCAL_STORAGE') return 'denied';
+  if (typeof handle.queryPermission !== 'function') return 'granted';
 
   try {
-    const permission = await handle.queryPermission({ mode: 'read' });
-    return permission !== 'denied';
+    return await handle.queryPermission({ mode: 'read' });
   } catch {
-    return true;
+    return 'granted';
   }
 }
