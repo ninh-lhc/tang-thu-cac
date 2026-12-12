@@ -167,13 +167,17 @@ export function retargetWikiLinkOptOuts(beforeText, afterText, optOuts = []) {
 }
 
 function resolveSaveOptOutInputs({
+  savedInfo = '',
   preparedText = '',
   sourceText = null,
   wikiLinkOptOuts = [],
   preDetectedOptOuts = [],
 }) {
   const storedBefore = readWikiLinkOptOuts({ wikiLinkOptOuts });
-  const pending = Array.isArray(preDetectedOptOuts) ? preDetectedOptOuts : [];
+  const pending = mergeWikiLinkOptOuts(
+    preDetectedOptOuts,
+    detectWikiLinkOptOuts(savedInfo, sourceText ?? preparedText)
+  );
   if (sourceText == null || safeString(sourceText) === safeString(preparedText)) {
     return { storedBefore, stored: storedBefore, pending };
   }
@@ -321,6 +325,28 @@ export function detectWikiLinkOptOuts(previousText, currentText) {
   const current = safeString(currentText);
   if (!previous.includes('[[') || previous === current) return [];
 
+  // Khi chỉ gỡ ngoặc, đối chiếu từ trái sang phải để giữ đúng từng lần xuất hiện.
+  const removed = [];
+  let removedLength = 0;
+  const rebuilt = previous.replace(/\[\[([^[\]]+)\]\]/g, (link, name, offset) => {
+    const start = offset - removedLength;
+    if (current.startsWith(link, start) || !current.startsWith(name, start)) return link;
+    removedLength += 4;
+    removed.push({
+      anchor: name.trim(),
+      before: sourceSliceContextBefore(current, start),
+      after: sourceSliceContextAfter(current, start + name.length),
+    });
+    return name;
+  });
+  if (rebuilt === current) return removed;
+
+  let prefix = 0;
+  while (prefix < previous.length && previous[prefix] === current[prefix]) prefix++;
+  let suffix = 0;
+  while (suffix < Math.min(previous.length, current.length) - prefix &&
+         previous.at(-suffix - 1) === current.at(-suffix - 1)) suffix++;
+
   const found = [];
   const wikiRe = /\[\[([\s\S]*?)\]\]/g;
   let match;
@@ -328,6 +354,8 @@ export function detectWikiLinkOptOuts(previousText, currentText) {
     const anchor = safeString(match[1]).trim();
     if (!anchor) continue;
 
+    if (wikiRe.lastIndex <= prefix) continue;
+    if (match.index >= previous.length - suffix) break;
     const wikiStart = match.index;
     const wikiEnd = wikiStart + match[0].length;
     const before = previous.slice(Math.max(0, wikiStart - CONTEXT_LEN), wikiStart);
@@ -481,6 +509,7 @@ export function applyMergedOptOutsToAutoWrappedText(preparedText, wrappedText, o
 }
 
 export function applyWikiLinkOptOutsForSave({
+  savedInfo = '',
   preparedText = '',
   sourceText = null,
   wikiLinkOptOuts = [],
@@ -491,6 +520,7 @@ export function applyWikiLinkOptOutsForSave({
   tierLabelSet = null,
 }) {
   const { storedBefore, stored, pending } = resolveSaveOptOutInputs({
+    savedInfo,
     preparedText,
     sourceText,
     wikiLinkOptOuts,
@@ -559,6 +589,7 @@ function hasKnownWikiLinkOptOutsAtSave(storedBefore, preDetectedOptOuts) {
 
 /** Save path: auto-wrap có thể chạy async (Web Worker). Chỉ gọi wrap một lần (optOuts: []). */
 export async function applyWikiLinkOptOutsForSaveAsync({
+  savedInfo = '',
   preparedText = '',
   sourceText = null,
   wikiLinkOptOuts = [],
@@ -569,6 +600,7 @@ export async function applyWikiLinkOptOutsForSaveAsync({
   tierLabelSet = null,
 }) {
   const { storedBefore, stored, pending } = resolveSaveOptOutInputs({
+    savedInfo,
     preparedText,
     sourceText,
     wikiLinkOptOuts,
@@ -644,5 +676,19 @@ export async function applyWikiLinkOptOutsForSaveAsync({
 /** Opt-out lưu kèm bản đã auto-wrap phải khớp chính bản đó, kể cả khi [[ ]] được chèn vào before/after. */
 function optOutsMatchingSavedText(preparedText, finalText, optOuts) {
   if (safeString(preparedText) === safeString(finalText)) return optOuts;
-  return retargetWikiLinkOptOuts(preparedText, finalText, optOuts);
+  // Các tên phía trước có thể đã được bọc nên thứ tự trong danh sách chữ thường thay đổi.
+  const next = [];
+  for (const item of optOuts) {
+    const hit = findPlainAnchorWithContext(preparedText, item.anchor, item.before, item.after);
+    if (!hit) continue;
+    const dest = listPlainAnchorHits(finalText, item.anchor).find(
+      ({ start }) => plainIndexAtWrappedIndex(preparedText, finalText, start) === hit.start
+    );
+    if (dest) next.push({
+      anchor: item.anchor,
+      before: sourceSliceContextBefore(finalText, dest.start),
+      after: sourceSliceContextAfter(finalText, dest.end),
+    });
+  }
+  return next;
 }

@@ -25,7 +25,7 @@ describe('wikiLinkOptOut', () => {
     expect(detected[0].anchor).toBe('Hồng Lâu');
   });
 
-  it('rewraps a wiki link removed by an ordinary edit', () => {
+  it('respects manually deleted brackets', () => {
     const saved = '[[Lâm Mặc Ngữ]]';
     const draft = 'Lâm Mặc Ngữ';
     const entityMap = [{ name: 'Lâm Mặc Ngữ' }];
@@ -37,8 +37,22 @@ describe('wikiLinkOptOut', () => {
       autoWrapWikiLinksByEntityMapWithCount,
       autoWrapOnSave: true,
     });
-    expect(text).toBe('[[Lâm Mặc Ngữ]]');
-    expect(wikiLinkOptOuts).toEqual([]);
+    expect(text).toBe(draft);
+    expect(wikiLinkOptOuts).toHaveLength(1);
+  });
+
+  it('remembers adjacent removals across saves while wrapping another mention', () => {
+    const save = (savedInfo, preparedText, wikiLinkOptOuts = []) =>
+      applyWikiLinkOptOutsForSave({
+        savedInfo, preparedText, wikiLinkOptOuts, entityMap: map,
+        autoWrapWikiLinksByEntityMapWithCount, autoWrapOnSave: true,
+      });
+    const first = save('[[Hồng Lâu]], [[Hồng Lâu]], Hồng Lâu.', 'Hồng Lâu, Hồng Lâu, Hồng Lâu.');
+    expect(first.text).toBe('Hồng Lâu, Hồng Lâu, [[Hồng Lâu]].');
+    expect(save(first.text, first.text, first.wikiLinkOptOuts).text).toBe(first.text);
+    const last = save('Hồng Lâu, [[Hồng Lâu]].', 'Hồng Lâu, Hồng Lâu.');
+    expect(last.text).toBe('[[Hồng Lâu]], Hồng Lâu.');
+    expect(save(last.text, last.text, last.wikiLinkOptOuts).text).toBe(last.text);
   });
 
   it('keeps an explicit unwrap opt-out from being wrapped again', () => {

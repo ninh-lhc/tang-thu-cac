@@ -176,7 +176,7 @@ describe('Ghi Chép Chi Tiết wiki unlink pipeline', () => {
     expect(rendered).toEqual(['Khô Lâu']);
   });
 
-  it('still auto-wraps brackets deleted by typing when auto-wrap is on', async () => {
+  it('preserves manual unlinking after reopening when auto-wrap is on', async () => {
     const info = '[[Lâm Mặc Ngữ]]';
     const { container } = render(<Harness initialInfo={info} />);
     const textbox = screen.getByRole('textbox');
@@ -186,10 +186,10 @@ describe('Ghi Chép Chi Tiết wiki unlink pipeline', () => {
     await saveNotes('click');
     const { rendered, saved, reopened } = await finishSave(container);
 
-    expect(saved.text).toBe('[[Lâm Mặc Ngữ]]');
-    expect(saved.wikiLinkOptOuts).toEqual([]);
-    expect(reopened).toBe('[[Lâm Mặc Ngữ]]');
-    expect(rendered).toEqual(['Lâm Mặc Ngữ']);
+    expect(saved.text).toBe('Lâm Mặc Ngữ');
+    expect(saved.wikiLinkOptOuts).toHaveLength(1);
+    expect(reopened).toBe('Lâm Mặc Ngữ');
+    expect(rendered).toEqual([]);
   });
 
   it('keeps a link that was unlinked and then linked again with Ctrl+G', async () => {

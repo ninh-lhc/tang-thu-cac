@@ -515,7 +515,7 @@ describe('AppEntityDetailNotes', () => {
     });
   });
 
-  it('rewraps a wiki link removed by an ordinary edit when auto-wrap is on', async () => {
+  it('keeps unlinked a wiki link removed by an ordinary edit when auto-wrap is on', async () => {
     const props = detailProps('[[Lâm Mặc Ngữ]]');
     render(<AppEntityDetailNotes {...props} />);
     const textbox = screen.getByRole('textbox');
@@ -525,8 +525,8 @@ describe('AppEntityDetailNotes', () => {
     fireEvent.click(document.getElementById('save-entity-btn'));
     await vi.waitFor(() => {
       expect(props.handleUpdateEntityInfo).toHaveBeenCalledWith(
-        '[[Lâm Mặc Ngữ]]',
-        expect.objectContaining({ wikiLinkOptOuts: [] })
+        'Lâm Mặc Ngữ',
+        expect.objectContaining({ wikiLinkOptOuts: [expect.objectContaining({ anchor: 'Lâm Mặc Ngữ' })] })
       );
     });
   });
@@ -738,7 +738,7 @@ describe('AppEntityDetailNotes', () => {
     });
   });
 
-  it('still rewraps a list item whose brackets were deleted without Ctrl+G', async () => {
+  it('keeps unlinked a list item whose brackets were deleted without Ctrl+G', async () => {
     const props = detailProps('1. [[Lâm Mặc Ngữ]] rất mạnh.\n1. [[Khô Lâu]] đứng cạnh.');
     render(<AppEntityDetailNotes {...props} />);
     const textbox = screen.getByRole('textbox');
@@ -749,8 +749,8 @@ describe('AppEntityDetailNotes', () => {
     fireEvent.click(document.getElementById('save-entity-btn'));
     await vi.waitFor(() => {
       expect(props.handleUpdateEntityInfo).toHaveBeenCalledWith(
-        '1. [[Lâm Mặc Ngữ]] rất mạnh.\n2. [[Khô Lâu]] đứng cạnh.',
-        expect.objectContaining({ wikiLinkOptOuts: [] })
+        '1. Lâm Mặc Ngữ rất mạnh.\n2. [[Khô Lâu]] đứng cạnh.',
+        expect.objectContaining({ wikiLinkOptOuts: [expect.objectContaining({ anchor: 'Lâm Mặc Ngữ' })] })
       );
     });
   });
