@@ -57,6 +57,29 @@ function* milestoneSearchRows(novel, lonId, nhoId, entity) {
   }
 }
 
+// Giữ riêng từng thẻ trùng tên, kể cả khi cùng nằm trong một tab.
+export function searchCardNames(novel, query) {
+  const q = normalizeSearchQuery(query);
+  if (!q) return [];
+  const results = [];
+  for (const [tabLonId, section] of Object.entries(novel?.data || {})) {
+    if (!section || typeof section !== 'object') continue;
+    const parent = novel.tabsConfig?.find(t => t.id === tabLonId);
+    for (const [tabNhoId, tab] of Object.entries(section)) {
+      if (!Array.isArray(tab?.entities)) continue;
+      const child = parent?.subTabs?.find(t => t.id === tabNhoId);
+      const location = [parent?.label || tabLonId, child?.label || tabNhoId].join(' › ');
+      for (const card of tab.entities) {
+        if (card?.id && includesNormalized(card.name, q)) {
+          results.push({ novelId: novel.id, novelTitle: novel.title, tabLonId, tabNhoId,
+            entityId: card.id, location, snippet: card.name });
+        }
+      }
+    }
+  }
+  return results;
+}
+
 export function searchNovelData(novel, q, res) {
   const normalizedQuery = normalizeSearchQuery(q);
   if (!normalizedQuery || !novel?.data) return;

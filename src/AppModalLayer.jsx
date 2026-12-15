@@ -351,7 +351,7 @@ export function AppModalLayer({
           commandPaletteFiltered={commandPaletteFiltered}
           onSelectCommand={(id) => {
             if (id === 'set') runCommandPaletteAction(() => setIsSettingsOpen(true));
-            else if (id === 'deep') runCommandPaletteAction(() => setIsDeepSearchOpen(true));
+            else if (id === 'deep') runCommandPaletteAction(() => setIsDeepSearchOpen('library'));
             else if (id === 'innov') runCommandPaletteAction(() => setIsInNovelSearchOpen(true));
             else if (id === 'hub') runCommandPaletteAction(() => openOverviewHub());
             else if (id === 'home') runCommandPaletteAction(() => handleGoHome());
@@ -384,13 +384,15 @@ export function AppModalLayer({
         handlePickLocalImage={(cb) => handlePickCoverImage(cb)}
         dirHandle={currentContextDirHandle}
       />
-      <ModalDeepSearch
-        isOpen={isDeepSearchOpen}
+      {isDeepSearchOpen && <ModalDeepSearch
+        initialLibrary={isDeepSearchOpen === 'library'}
+        novel={activeNovelData}
+        isOpen
         onClose={() => setIsDeepSearchOpen(false)}
         novelsMetadata={novelsMetadata}
         performDeepSearch={performDeepSearch}
         onSelectResult={handleDeepSearchResultSelect}
-      />
+      />}
       {activeNovelData && (
         <ModalInNovelSearch
           isOpen={isInNovelSearchOpen}

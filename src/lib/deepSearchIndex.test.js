@@ -1,5 +1,22 @@
 import { describe, it, expect } from 'vitest';
-import { buildNovelSearchIndex, searchNovelData, searchNovelIndex } from '../deepSearchCore.js';
+import { buildNovelSearchIndex, searchCardNames, searchNovelData, searchNovelIndex } from '../deepSearchCore.js';
+
+it('finds duplicate card names across tabs without matching notes or other novels', () => {
+  const card = { id: 'a', name: 'Thiên Kiếp' };
+  const novel = {
+    id: 'n1', title: 'Thiên Kiếp',
+    tabsConfig: [{ id: 'world', label: 'Thế giới', subTabs: [{ id: 'map', label: 'Bản đồ' }] }],
+    data: {
+      world: { map: { entities: [card, { ...card, id: 'b' }] } },
+      lore: { events: { entities: [{ ...card, id: 'c' }, { id: 'd', name: 'Khác', info: card.name }] } },
+    },
+  };
+  const hits = searchCardNames(novel, ' THIEN kiep ');
+  expect(hits.map(r => r.entityId)).toEqual(['a', 'b', 'c']);
+  expect(hits[0]).toMatchObject({ novelId: 'n1', tabLonId: 'world', tabNhoId: 'map', location: 'Thế giới › Bản đồ' });
+  expect(searchCardNames({ id: 'n2', data: {} }, 'thien')).toEqual([]);
+  expect(searchCardNames(novel, '  ')).toEqual([]);
+});
 
 describe('deepSearch index cache', () => {
   it('builds searchable rows and finds entity hits', () => {

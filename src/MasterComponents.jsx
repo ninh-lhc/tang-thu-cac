@@ -101,7 +101,7 @@ import { composeForceQuickDisplayLine, extractForceQuickRankLabel } from './lib/
 import { inferOrgTypeFromContext, inferOrgTypeFromTabSlug } from './lib/forceOrgTypeInfer.js';
 import { getGenreTabsTemplate } from './lib/genreTabsTemplateStore.js';
 import { resolveTabsConfigForGenreSelection } from './lib/resolveTabsConfigForGenreSelection.js';
-import { searchNovelData, dedupeDeepSearchResults, metadataSearchHits } from './deepSearchCore.js';
+import { searchCardNames, searchNovelData, dedupeDeepSearchResults, metadataSearchHits } from './deepSearchCore.js';
 import { useFocusTrap } from './lib/useFocusTrap.js';
 import {
   ENTITY_NOTES_FONT_OPTIONS,
@@ -749,7 +749,10 @@ export const AppHeader = ({
           <Command size={14} /> <span>Ctrl+K</span>
         </button>
       )}
-      <button onClick={setIsDeepSearchOpen} className="p-2 text-slate-400 hover:text-amber-400 hover:bg-slate-800 rounded-full transition-all" title="Tìm toàn thư viện"><Search size={20} /></button>
+      <button onClick={setIsDeepSearchOpen} className="tt-kbd-focus flex items-center gap-2 p-2 text-slate-400 hover:text-amber-400 hover:bg-slate-800 rounded-full transition-all" title={showInNovelSearch ? 'Tìm thẻ trong truyện hoặc tìm toàn thư viện' : 'Tìm toàn thư viện'}>
+        <Search size={20} />
+        {showInNovelSearch && <span className="hidden md:inline text-sm font-semibold">Tìm thẻ</span>}
+      </button>
       {showInNovelSearch && (
         <button type="button" onClick={onInNovelSearch} className="p-2 text-slate-400 hover:text-cyan-400 hover:bg-slate-800 rounded-full transition-all" title="Tra chỉ trong truyện đang mở"><BookOpen size={20} /></button>
       )}
@@ -5213,7 +5216,11 @@ export const ModalAddNovel = ({ isOpen, onClose, formData, setFormData, onSave, 
   );
 };
 
-export const ModalDeepSearch = ({ isOpen, onClose, novelsMetadata, performDeepSearch, onSelectResult }) => {
+export const ModalDeepSearch = ({ isOpen, onClose, initialLibrary, novel, novelsMetadata, performDeepSearch, onSelectResult }) => {
+  const [library, setLibrary] = useState(initialLibrary ?? false);
+  const canSearchCards = !!novel;
+  const cardsOnly = canSearchCards && !library;
+  const inputRef = useRef(null);
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [results, setResults] = useState([]);
@@ -5239,6 +5246,11 @@ export const ModalDeepSearch = ({ isOpen, onClose, novelsMetadata, performDeepSe
     }
     if (!debouncedQuery) {
       setResults([]);
+      setSearchPending(false);
+      return;
+    }
+    if (cardsOnly) {
+      setResults(searchCardNames(novel, debouncedQuery));
       setSearchPending(false);
       return;
     }
@@ -5274,7 +5286,7 @@ export const ModalDeepSearch = ({ isOpen, onClose, novelsMetadata, performDeepSe
       cancelled = true;
       try { ac.abort(); } catch { void 0; }
     };
-  }, [isOpen, debouncedQuery, performDeepSearch, novelsMetadata]);
+  }, [isOpen, debouncedQuery, performDeepSearch, novelsMetadata, cardsOnly, novel]);
 
   const grouped = useMemo(() => {
     const map = {};
@@ -5293,7 +5305,7 @@ export const ModalDeepSearch = ({ isOpen, onClose, novelsMetadata, performDeepSe
 
   const handleResultKeyDown = (e) => {
     if (e.key === 'Escape') { onClose(); return; }
-    if (flatResults.length === 0) return;
+    if (!flatResults.length || query.trim() !== debouncedQuery || searchPending) return;
     if (e.key === 'ArrowDown') {
       e.preventDefault();
       setHighlightIdx((i) => Math.min(i + 1, flatResults.length - 1));
@@ -5302,7 +5314,7 @@ export const ModalDeepSearch = ({ isOpen, onClose, novelsMetadata, performDeepSe
       setHighlightIdx((i) => Math.max(0, i - 1));
     } else if (e.key === 'Enter') {
       e.preventDefault();
-      const r = flatResults[highlightIdx];
+      const r = flatResults[safeHighlightIdx];
       if (r) { onSelectResult(r); onClose(); }
     }
   };
@@ -5314,7 +5326,7 @@ export const ModalDeepSearch = ({ isOpen, onClose, novelsMetadata, performDeepSe
       className="fixed inset-0 z-[var(--z-modal-critical)] flex items-start justify-center bg-slate-950/95 backdrop-blur-md pt-[8vh] px-4 animate-fade-in"
       role="dialog"
       aria-modal="true"
-      aria-label="Tra cứu toàn thư viện"
+      aria-label={cardsOnly ? 'Tìm thẻ trong truyện đang mở' : 'Tra cứu toàn thư viện'}
     >
       <div
         ref={trapRefDeepSearch}
@@ -5323,17 +5335,34 @@ export const ModalDeepSearch = ({ isOpen, onClose, novelsMetadata, performDeepSe
       >
         <div className="p-4 border-b border-slate-800 flex items-center gap-3 bg-slate-950">
           <Search size={20} className="text-amber-500 flex-shrink-0" />
-          <input autoFocus type="text"
-            placeholder={`Tìm trong ${novelsMetadata.length} bộ thư tịch (↑↓ Enter)`}
+          <input ref={inputRef} autoFocus type="text"
+            placeholder={cardsOnly ? 'Tìm tên thẻ trong mọi tab (↑↓ Enter)' : `Tìm trong ${novelsMetadata.length} bộ thư tịch (↑↓ Enter)`}
             className="flex-1 bg-transparent text-lg font-serif text-slate-100 outline-none"
-            value={query} onChange={e => setQuery(e.target.value)} onKeyDown={handleResultKeyDown} />
+            value={query} onChange={e => { setQuery(e.target.value); setHighlightIdx(0); }} onKeyDown={handleResultKeyDown} />
           {searchPending && <div className="w-4 h-4 border-2 border-amber-500 border-t-transparent rounded-full animate-spin flex-shrink-0"/>}
           <button onClick={onClose} className="p-1.5 text-slate-500 hover:text-white rounded-lg flex-shrink-0"><X size={18}/></button>
         </div>
+        {canSearchCards && (
+          <div className="flex items-center gap-2 px-4 py-2 border-b border-slate-800 text-sm" role="group" aria-label="Phạm vi tìm kiếm">
+            {['Thẻ trong truyện', 'Toàn thư viện'].map((label, index) => (
+              <button key={label} type="button" aria-pressed={library === Boolean(index)}
+                className="tt-kbd-focus shrink-0 rounded-lg px-3 py-1.5 text-slate-300 hover:bg-slate-800 aria-pressed:bg-amber-500/15 aria-pressed:text-amber-300"
+                onClick={() => {
+                  if (library !== Boolean(index)) {
+                    setResults([]);
+                    setHighlightIdx(0);
+                    setLibrary(Boolean(index));
+                  }
+                  inputRef.current?.focus();
+                }}>{label}</button>
+            ))}
+            {cardsOnly && <span className="truncate text-slate-400">{safeString(novel.title)}</span>}
+          </div>
+        )}
         {query.trim() && (
           <div className="px-4 py-2 bg-slate-950/50 border-b border-slate-800/50">
             <span className="text-xs text-slate-500 font-serif">
-              {query.trim() !== debouncedQuery || searchPending ? 'Đang tìm…' : results.length === 0 ? 'Không tìm thấy' : `${results.length} kết quả trong ${grouped.length} bộ truyện`}
+              {query.trim() !== debouncedQuery || searchPending ? 'Đang tìm…' : cardsOnly ? `${results.length} thẻ` : results.length === 0 ? 'Không tìm thấy' : `${results.length} kết quả trong ${grouped.length} bộ truyện`}
             </span>
           </div>
         )}
@@ -5341,7 +5370,7 @@ export const ModalDeepSearch = ({ isOpen, onClose, novelsMetadata, performDeepSe
           {!query.trim() ? (
             <div className="flex flex-col items-center justify-center py-16 text-slate-600">
               <Search size={40} className="mb-4 opacity-20"/>
-              <p className="font-serif text-sm italic">Nhập từ khóa để tìm toàn bộ thư viện...</p>
+              <p className="font-serif text-sm italic">{cardsOnly ? 'Nhập tên thẻ có dấu hoặc không dấu để tìm trong mọi tab.' : 'Nhập từ khóa để tìm toàn bộ thư viện...'}</p>
             </div>
           ) : query.trim() !== debouncedQuery || searchPending ? (
             <div className="flex flex-col items-center justify-center py-20 text-slate-500 font-serif text-sm italic">Đang tìm…</div>
