@@ -382,7 +382,7 @@ function MemberTreeNode({
             >
               {roleLine}
             </span>
-          ) : (
+          ) : rankStyle.label !== kindDef.shortLabel && (
             <span
               className={`hidden sm:inline-flex ${MEMBER_ROLE_CHIP_BASE_CLASS} opacity-70 ${rankStyle.chip}`}
               title={`Cấp nhánh (theo cây): ${rankStyle.label}`}
@@ -853,7 +853,7 @@ export const AppEntityMembersPanel = memo(function AppEntityMembersPanel({
             title={kind.label}
           >
             <MemberKindIcon kind={kind.id} size={11} />
-            {kind.shortLabel}
+            {kind.label}
             <span className="tabular-nums opacity-75">{count}</span>
           </button>
         );
@@ -996,7 +996,7 @@ export const AppEntityMembersPanel = memo(function AppEntityMembersPanel({
           aria-labelledby={panelTitleId}
           className={`grid gap-4 ${embedded ? '' : 'p-4'} ${
             isFormOpen || isLabelEditorOpen
-              ? 'lg:grid-cols-[minmax(0,1.15fr)_minmax(280px,0.85fr)]'
+              ? 'lg:grid-cols-[minmax(0,0.9fr)_minmax(360px,1.1fr)]'
               : ''
           }`}
         >
@@ -1213,7 +1213,7 @@ export const AppEntityMembersPanel = memo(function AppEntityMembersPanel({
           )}
 
           {isFormOpen && !isLabelEditorOpen && (
-            <form onSubmit={handleSubmit} className="rounded-lg border border-slate-800 bg-slate-900/25 p-4">
+            <form onSubmit={handleSubmit} className="min-w-0 rounded-xl border border-slate-700 bg-slate-900/40 p-4">
               <div className="mb-4 flex items-center justify-between gap-3">
                 <div>
                   <h4 className="text-sm font-heading font-bold text-slate-100">
@@ -1244,29 +1244,21 @@ export const AppEntityMembersPanel = memo(function AppEntityMembersPanel({
                 <legend className="mb-2 block text-[10px] font-bold uppercase tracking-widest text-slate-500">
                   Loại thẻ con
                 </legend>
-                <div className="flex flex-wrap gap-1.5">
-                  {MEMBER_KINDS.map((kind) => {
-                    const active = readMemberKind(draft) === kind.id;
-                    return (
-                      <button
-                        key={kind.id}
-                        type="button"
-                        onClick={() => patchDraft({ kind: kind.id })}
-                        className={`tt-kbd-focus inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-2 text-[11px] font-bold transition-colors ${
-                          active ? kind.chip : 'border-slate-700 bg-slate-900 text-slate-400 hover:text-slate-200'
-                        }`}
-                      >
-                        <MemberKindIcon kind={kind.id} size={13} />
-                        {kind.label}
-                      </button>
-                    );
-                  })}
+                <div className={`flex items-center gap-2 rounded-lg border px-3 ${draftKindDef.chip}`}>
+                  <MemberKindIcon kind={draftKindDef.id} size={17} />
+                  <select aria-label="Loại thẻ con" value={draftKindDef.id}
+                    onChange={e => patchDraft({ kind: e.target.value })}
+                    className="tt-kbd-focus h-10 min-w-0 flex-1 bg-transparent text-sm font-bold">
+                    {MEMBER_KINDS.map(kind => (
+                      <option className="bg-slate-900 text-slate-100" key={kind.id} value={kind.id}>{kind.label}</option>
+                    ))}
+                  </select>
                 </div>
               </fieldset>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 {MEMBER_FIELD_KEYS.map((key) => (
-                  <label key={key} className="block">
+                  <label key={key} className={key === 'name' || key === 'alias' ? 'sm:col-span-2' : 'min-w-0'}>
                     <span className="mb-1.5 block text-[10px] font-bold uppercase tracking-widest text-slate-500">
                       {labels[key]}
                     </span>
@@ -1280,6 +1272,14 @@ export const AppEntityMembersPanel = memo(function AppEntityMembersPanel({
                 ))}
               </div>
 
+              {!isEditingExisting ? (
+                <label className="mt-4 block text-xs font-bold text-slate-300">
+                  Ghi chép ban đầu
+                  <textarea rows={4} value={draft.info || ''} onChange={e => patchDraft({ info: e.target.value })}
+                    placeholder="Nhập ghi chép, dùng [[Tên thẻ]] để liên kết…"
+                    className="tt-kbd-focus mt-2 w-full resize-y rounded-lg border border-slate-700 bg-slate-950/60 p-3 text-sm font-normal leading-relaxed text-slate-100" />
+                </label>
+              ) : (
               <div className="mt-4 rounded-lg border border-amber-800/35 bg-amber-950/10 p-3">
                 <div className="flex flex-wrap items-center justify-between gap-3">
                   <div className="min-w-0">
@@ -1287,12 +1287,11 @@ export const AppEntityMembersPanel = memo(function AppEntityMembersPanel({
                       <BookOpen size={13} /> Ghi chép chi tiết
                     </div>
                     <p className="mt-1 text-[12px] font-serif text-slate-400">
-                      Dùng khu Ghi Chép Chi Tiết của thẻ cha. Nội dung lưu riêng vào thẻ con này.
+                      Mở trình soạn thảo đầy đủ cho thẻ con này.
                     </p>
                   </div>
                   <button
                     type="button"
-                    disabled={!isEditingExisting}
                     onClick={() => onEditMemberNotes?.(draft)}
                     className="tt-kbd-focus flex h-9 items-center gap-1.5 rounded-lg border border-amber-700/45 bg-amber-950/25 px-3 text-[12px] font-bold text-amber-200 transition-colors hover:bg-amber-900/35 disabled:cursor-not-allowed disabled:opacity-45"
                   >
@@ -1300,6 +1299,7 @@ export const AppEntityMembersPanel = memo(function AppEntityMembersPanel({
                   </button>
                 </div>
               </div>
+              )}
 
               <div className="mt-4 flex justify-end">
                 <button

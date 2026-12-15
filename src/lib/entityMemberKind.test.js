@@ -27,6 +27,7 @@ describe('entityMemberKind', () => {
       { id: 'd', name: 'D', kind: 'asset' },
     ];
     expect(countMembersByKind(members)).toEqual({
+      ...Object.fromEntries(MEMBER_KINDS.map(k => [k.id, 0])),
       person: 2,
       asset: 2,
       org: 0,
@@ -46,10 +47,10 @@ describe('entityMemberKind', () => {
     expect(filterMembersByKind(members, MEMBER_KIND_FILTER_ALL)).toBeNull();
   });
 
-  it('persists kind through normalizeEntityMemberInput', () => {
-    const out = normalizeEntityMemberInput({ name: 'Mỏ', kind: 'asset' }, { generateId: () => 'x' });
-    expect(out.kind).toBe('asset');
-    expect(readMemberKind(out)).toBe('asset');
+  it.each(MEMBER_KINDS)('persists $id through normalizeEntityMemberInput', ({ id }) => {
+    const out = normalizeEntityMemberInput({ name: 'Mỏ', kind: id }, { generateId: () => 'x' });
+    expect(out.kind).toBe(id);
+    expect(readMemberKind(out)).toBe(id);
   });
 
   it('exposes labels for each kind', () => {

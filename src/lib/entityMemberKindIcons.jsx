@@ -4,14 +4,16 @@
  */
 
 import React from 'react';
-import { Building2, Folder, Gem, Tag, UserRound } from 'lucide-react';
+import { Building2, Folder, Gem, Tag, UserRound, ScrollText, Castle, Zap, CalendarDays, MapPin, PawPrint, Package, Sparkles, Layers, Scale } from 'lucide-react';
 import { normalizeMemberKind } from './entityMemberKind.js';
 
+const icons = {
+  asset: Gem, org: Building2, folder: Folder, other: Tag, quest: ScrollText,
+  dungeon: Castle, trial: Zap, event: CalendarDays, place: MapPin, creature: PawPrint,
+  item: Package, skill: Sparkles, realm: Layers, rule: Scale,
+};
+
 export function MemberKindIcon({ kind, size = 10, className }) {
-  const key = normalizeMemberKind(kind);
-  if (key === 'asset') return <Gem size={size} className={className} />;
-  if (key === 'org') return <Building2 size={size} className={className} />;
-  if (key === 'folder') return <Folder size={size} className={className} />;
-  if (key === 'other') return <Tag size={size} className={className} />;
-  return <UserRound size={size} className={className} />;
+  const Icon = icons[normalizeMemberKind(kind)] || UserRound;
+  return <Icon size={size} className={className} />;
 }

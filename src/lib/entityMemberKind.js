@@ -42,6 +42,22 @@ export const MEMBER_KINDS = Object.freeze([
     roleHint: 'VD: Phân đàn, Chi nhánh, Liên minh phụ…',
     statusHint: 'VD: Quy mô, trạng thái…',
   },
+  ...[
+    ['quest', 'Nhiệm vụ', 'N.Vụ', 'Chính tuyến, ẩn', 'Đã nhận, hoàn thành'],
+    ['dungeon', 'Phó bản', 'PB', 'Đơn, tổ đội', 'Đã mở, đã vượt'],
+    ['trial', 'Thử luyện', 'ThL', 'Thiên kiếp, khảo hạch', 'Tầng, kết quả'],
+    ['event', 'Sự kiện', 'SK', 'Đại hội, trận chiến', 'Sắp diễn ra, kết thúc'],
+    ['place', 'Địa điểm / vùng đất', 'ĐĐ', 'Thành trì, bí cảnh', 'Đang kiểm soát, bị phong ấn'],
+    ['creature', 'Sinh vật / linh thú', 'SV', 'Yêu thú, thú cưỡi', 'Cấp độ, tiến hóa'],
+    ['item', 'Vật phẩm / trang bị', 'VP', 'Pháp bảo, đan dược', 'Phẩm chất, số lượng'],
+    ['skill', 'Kỹ năng / công pháp', 'KN', 'Tâm pháp, chiêu thức', 'Độ thuần thục'],
+    ['realm', 'Cảnh giới / cấp bậc', 'CG', 'Đại cảnh giới, tầng', 'Đã đạt, đột phá'],
+    ['rule', 'Quy tắc / cơ chế', 'QT', 'Điều kiện, giới hạn', 'Hiệu lực'],
+  ].map(([id, label, shortLabel, roleHint, statusHint]) => ({
+    id, label, shortLabel, roleHint, statusHint,
+    chip: 'border-cyan-500/60 bg-cyan-950/40 text-cyan-200',
+    text: 'text-cyan-200',
+  })),
   {
     id: 'folder',
     label: 'Nhóm / thư mục',

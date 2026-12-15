@@ -102,10 +102,25 @@ describe('timeline của hồ sơ con', () => {
     expect(member().profileBaseline).toBeUndefined();
   });
 
-  it('disables Hiện tại until the child has a milestone', () => {
+  it('hides Hiện tại until the child has a milestone', () => {
     const { click, view } = openMember();
     click('Ghi chép');
-    expect(view.getByRole('button', { name: 'Hiện tại' }).hasAttribute('disabled')).toBe(true);
+    expect(view.queryByRole('button', { name: 'Hiện tại' })).toBeNull();
+  });
+
+  it('edits only the opened child and renders level four headings after saving', () => {
+    const { click, view, change, member, ref, sibling } = openMember({ kind: 'trial' });
+    click('Ghi chép');
+    click('Sửa ghi chép');
+    const editor = view.getByLabelText('Ghi chép ban đầu');
+    expect(editor.value).toBe('Gặp [[Tiểu Bạch]].');
+    change(editor, '#### Điều kiện\nGặp [[Kim Long]].');
+    fireEvent.keyDown(editor, { key: 's', ctrlKey: true });
+    expect(view.getByRole('heading', { level: 4, name: 'Điều kiện' })).toBeTruthy();
+    expect(member()).toMatchObject({ kind: 'trial', info: '#### Điều kiện\nGặp [[Kim Long]].' });
+    const parent = ref.current.data.a.b.entities[0];
+    expect(parent.info).toBeUndefined();
+    expect(parent.members[1]).toEqual(sibling);
   });
 
   it('shows the latest milestone on Ghi chép and opens that milestone to edit', () => {

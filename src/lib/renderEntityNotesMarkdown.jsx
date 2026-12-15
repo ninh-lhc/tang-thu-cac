@@ -142,7 +142,10 @@ export function computeEntityNotesHeadingSectionCounts(lines) {
     const leftTrimmed = raw.trimStart();
     let level = 0;
     let title = '';
-    if (leftTrimmed.startsWith('### ')) {
+    if (leftTrimmed.startsWith('#### ')) {
+      level = 4;
+      title = leftTrimmed.slice(5);
+    } else if (leftTrimmed.startsWith('### ')) {
       level = 3;
       title = leftTrimmed.slice(4);
     } else if (leftTrimmed.startsWith('## ')) {
@@ -183,6 +186,7 @@ const isBlockBoundary = (line) => {
     leftTrimmed.startsWith('# ') ||
     leftTrimmed.startsWith('## ') ||
     leftTrimmed.startsWith('### ') ||
+    leftTrimmed.startsWith('#### ') ||
     leftTrimmed.startsWith('> ') ||
     DIVIDER_RE.test(trimmed) ||
     SECTION_HEADING_RE.test(trimmed) ||
@@ -491,6 +495,19 @@ function renderBlocksFromLines(lines, context, options = {}) {
         >
           {processInline(title, dirHandle, lookup, linkRegex, onNavigate, selfEntityId, inlineOptsForContext(context))}
         </h2>
+      );
+      lineIndex += 1;
+      continue;
+    }
+
+    if (leftTrimmed.startsWith('#### ')) {
+      const title = leftTrimmed.slice(5);
+      const jumpProps = buildJumpProps(lineIndex + 1);
+      blocks.push(
+        <h4 key={`${baseKey}-h4-${lineIndex}`} {...jumpProps}
+          className={mergeClassName(jumpProps, 'mt-5 mb-2 text-base font-bold text-violet-200')}>
+          {processInline(title, dirHandle, lookup, linkRegex, onNavigate, selfEntityId, inlineOptsForContext(context))}
+        </h4>
       );
       lineIndex += 1;
       continue;

@@ -3,7 +3,7 @@
 // Nhãn hồ sơ lấy từ cấu hình của thẻ cha hoặc tab chứa thẻ.
 
 import React from 'react';
-import { Edit3, ExternalLink, Link2, Shield, X } from 'lucide-react';
+import { Edit3, ExternalLink, Save, Shield, X } from 'lucide-react';
 import { AsyncLocalImage, safeString } from './MasterUtils.jsx';
 import { FALLBACK_IMG } from './MasterEngines.js';
 import { DEFAULT_MEMBER_FIELD_LABELS } from './lib/entityMembers.js';
@@ -28,12 +28,22 @@ export function AppModalEntityMemberProfile({
   canViewTimelineCurrent = false,
   timelineCurrentLabel = '',
   onEditCurrentMilestone,
+  onSaveNotes,
   shownProfile = null,
   onOpenAvatar,
   children,
 }) {
   const isOpen = Boolean(profile?.member);
   const trapRef = useFocusTrap(isOpen);
+  const [draft, setDraft] = React.useState(null);
+  const dirty = draft && draft.text !== draft.original;
+  const cancelEdit = React.useCallback(() => {
+    if (!dirty || window.confirm('Bỏ thay đổi chưa lưu trong ghi chép thẻ con?')) setDraft(null);
+  }, [dirty]);
+  const dismiss = draft ? cancelEdit : onClose;
+  function saveNotes() {
+    if (dirty && onSaveNotes(draft.text, draft.original)) setDraft(null);
+  }
   const memberNotes = safeString(shownProfile?.notes != null ? shownProfile.notes : profile?.member?.info);
   const memberNotesHaveManyImages = (memberNotes.match(/local_image:/g) || []).length > 8;
   const memberNotesKey = `${profile?.memberId || profile?.member?.id || ''}:${notesMode}:${memberNotes}`;
@@ -47,11 +57,11 @@ export function AppModalEntityMemberProfile({
   React.useEffect(() => {
     if (!isOpen) return undefined;
     const onKeyDown = (event) => {
-      if (event.key === 'Escape') onClose?.();
+      if (event.key === 'Escape') dismiss?.();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, onClose]);
+  }, [isOpen, dismiss]);
 
   if (!isOpen) return null;
 
@@ -78,7 +88,14 @@ export function AppModalEntityMemberProfile({
       aria-modal="true"
       aria-label={`Hồ sơ ${panelTitle.toLowerCase()} ${memberName}`}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) onClose?.();
+        if (event.target === event.currentTarget) dismiss?.();
+      }}
+      onKeyDown={event => {
+        if (draft && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
+          event.preventDefault();
+          event.stopPropagation();
+          saveNotes();
+        }
       }}
     >
       <div
@@ -121,18 +138,15 @@ export function AppModalEntityMemberProfile({
             )}
             <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2">
-                <h2 className="break-words text-2xl font-heading font-bold text-slate-100 sm:text-3xl">{memberName}</h2>
+                <h2 className="break-words text-xl font-heading font-bold leading-tight text-slate-100 sm:text-2xl">{memberName}</h2>
                 <span className={`inline-flex items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest ${kindDef.chip}`}>
                   {kindDef.label}
-                </span>
-                <span className="inline-flex items-center gap-1 rounded-md border border-violet-700/40 bg-violet-950/30 px-2 py-0.5 text-[10px] font-bold uppercase tracking-widest text-violet-200">
-                  <Link2 size={11} /> wiki con
                 </span>
               </div>
               <p className="mt-1 flex flex-wrap items-center gap-1.5 text-sm font-serif text-slate-400">
                 <Shield size={13} className="text-slate-500" />
                 {parentName ? <span>Thuộc {parentName}</span> : null}
-                {scopeLabel ? <span className="text-slate-600">· {scopeLabel}</span> : null}
+                {scopeLabel ? <span className="text-slate-400">· {scopeLabel}</span> : null}
               </p>
               {(role || status) && (
                 <div className="mt-2 flex flex-wrap gap-2 text-sm text-cyan-200">
@@ -154,7 +168,7 @@ export function AppModalEntityMemberProfile({
           </div>
           <button
             type="button"
-            onClick={onClose}
+            onClick={dismiss}
             className="tt-kbd-focus rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-100"
             aria-label={`Đóng hồ sơ ${panelTitle.toLowerCase()}`}
           >
@@ -162,6 +176,22 @@ export function AppModalEntityMemberProfile({
           </button>
         </div>
 
+        {draft ? (
+          <div className="flex min-h-0 flex-1 flex-col gap-3 p-5 sm:px-6">
+            <label htmlFor="member-notes-edit" className="font-bold text-violet-200">Ghi chép ban đầu</label>
+            <textarea id="member-notes-edit" autoFocus value={draft.text}
+              onChange={e => setDraft({ ...draft, text: e.target.value })}
+              className="tt-kbd-focus min-h-0 flex-1 resize-none rounded-xl border border-slate-700 bg-slate-900/60 p-5 font-serif text-base leading-7 text-slate-100 focus:border-violet-400" />
+            <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
+              <span className="mr-auto text-slate-400">Markdown · [[Tên thẻ]] · Ctrl+S để lưu</span>
+              <button type="button" className="tt-kbd-focus rounded-lg border border-slate-700 px-4 py-2 text-slate-200" onClick={cancelEdit}>Hủy</button>
+              <button type="button" disabled={!dirty} onClick={saveNotes}
+                className="tt-kbd-focus flex items-center gap-2 rounded-lg bg-violet-700 px-4 py-2 font-bold text-white hover:bg-violet-600 disabled:opacity-50">
+                <Save size={16} /> Lưu ghi chép
+              </button>
+            </div>
+          </div>
+        ) : <>
         <div className="flex gap-2 border-b border-slate-800 px-5 py-2">
           {[[false, 'Ghi chép'], [true, 'Dòng thời gian']].map(([timeline, label]) => (
             <button key={label} type="button" aria-pressed={showTimeline === timeline}
@@ -179,8 +209,8 @@ export function AppModalEntityMemberProfile({
         {showTimeline ? (
           <div className="min-h-0 flex-1 p-4">{children}</div>
         ) : (
-          <div className="min-h-0 flex-1 overflow-y-auto px-5 py-5 sm:px-8 sm:py-6 custom-scrollbar">
-            <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3 sm:px-6 custom-scrollbar">
+            {canViewTimelineCurrent && <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <div className="inline-flex items-center gap-1 rounded-[40px] border border-slate-700 bg-slate-950/60 p-1">
                 <button
                   type="button"
@@ -227,14 +257,14 @@ export function AppModalEntityMemberProfile({
                   <Edit3 size={14} /> Sửa timeline
                 </button>
               )}
-            </div>
+            </div>}
             {alias && (
               <div className="mb-5 rounded-lg border border-indigo-800/50 bg-indigo-950/20 px-3 py-2 sm:px-4">
                 <div className="mb-1 text-[10px] font-bold uppercase tracking-widest text-indigo-300">{fieldLabels.alias}</div>
                 <div className="font-serif text-sm leading-relaxed text-indigo-100">{alias}</div>
               </div>
             )}
-            <div className="min-h-[min(60vh,520px)] rounded-xl border border-slate-800 bg-slate-900/45 p-4 sm:p-6">
+            <div className="mx-auto max-w-[88ch] break-words py-2">
               {holdMemberNotes ? (
               <p className="py-16 text-center font-serif text-sm italic text-slate-500">Đang mở ghi chép…</p>
             ) : notes.trim()
@@ -261,7 +291,7 @@ export function AppModalEntityMemberProfile({
           </div>
         )}
 
-        <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-slate-800 bg-slate-900/70 px-5 py-4 sm:px-6">
+        <div className="flex shrink-0 flex-wrap justify-end gap-3 border-t border-slate-800 bg-slate-900/70 px-5 py-3 sm:px-6">
           <button
             type="button"
             onClick={onOpenParentEntity}
@@ -272,11 +302,20 @@ export function AppModalEntityMemberProfile({
           <button
             type="button"
             onClick={onClose}
-            className="tt-kbd-focus h-10 rounded-lg bg-violet-700 px-4 text-sm font-bold text-white transition-colors hover:bg-violet-600"
+            className="tt-kbd-focus h-10 rounded-lg px-4 text-sm font-bold text-slate-300 hover:bg-slate-800"
           >
             Đóng
           </button>
+          {!showTimeline && onSaveNotes && (
+            <button type="button" onClick={() => {
+              const original = safeString(member.info);
+              setDraft({ original, text: original });
+            }} className="tt-kbd-focus flex h-10 items-center gap-2 rounded-lg bg-violet-700 px-4 text-sm font-bold text-white hover:bg-violet-600">
+              <Edit3 size={15} /> {viewingCurrent ? 'Sửa ghi chép ban đầu' : 'Sửa ghi chép'}
+            </button>
+          )}
         </div>
+        </>}
       </div>
     </div>
   );
