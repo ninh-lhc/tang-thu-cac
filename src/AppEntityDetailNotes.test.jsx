@@ -59,6 +59,21 @@ function createProps(overrides = {}) {
 }
 
 describe('AppEntityDetailNotes', () => {
+  it('loads the child into the full editor and saves only to that child', async () => {
+    const props = createProps({
+      memberNotesEditTarget: { id: 'child', name: 'Thử luyện', info: 'Điều kiện' },
+      onSaveMemberNotes: vi.fn(),
+    });
+    render(<AppEntityDetailNotes {...props} />);
+    const editor = screen.getByRole('textbox');
+    expect(editor.value).toBe('Điều kiện');
+    fireEvent.change(editor, { target: { value: 'Điều kiện mới' } });
+    fireEvent.click(screen.getByRole('button', { name: /Lưu vào thẻ con/i }));
+    await vi.waitFor(() => expect(props.onSaveMemberNotes).toHaveBeenCalled());
+    expect(props.onSaveMemberNotes.mock.calls[0][0]).toBe('Điều kiện mới');
+    expect(props.handleUpdateEntityInfo).not.toHaveBeenCalled();
+  });
+
   beforeEach(() => {
     localStorage.clear();
   });

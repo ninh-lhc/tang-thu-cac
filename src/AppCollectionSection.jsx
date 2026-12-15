@@ -96,6 +96,9 @@ function getMapTraitBadgeStyle(label = '') {
 }
 
 export function AppCollectionSection({
+  cancelPendingScrollReset,
+  memberNotesRequest,
+  setMemberNotesRequest,
   // nav state
   activeTabLon,
   activeTabNho,
@@ -370,7 +373,7 @@ export function AppCollectionSection({
       setIsSplitPreview(false);
       setIsEntityEditing(true);
       requestAnimationFrame(() => {
-        document.getElementById('entity-detail-notes-section')?.scrollIntoView({
+        document.getElementById('entity-detail-notes-section')?.scrollIntoView?.({
           behavior: 'smooth',
           block: 'start',
         });
@@ -459,6 +462,21 @@ export function AppCollectionSection({
     setDetailProfileMode('original');
     setMemberNotesEditTargetId(null);
   }, [selectedEntity?.id]);
+  React.useEffect(() => {
+    if (!memberNotesRequest) return;
+    const { novelId, lonId, nhoId, entityId, memberId } = memberNotesRequest;
+    setMemberNotesRequest(null);
+    if (novelId !== activeNovelData?.id || lonId !== activeTabLon ||
+        nhoId !== (activeTabNho || 'default') || entityId !== selectedEntity?.id ||
+        collectionSubTab !== 'detail') return;
+    const member = selectedEntity.members?.find(row => row.id === memberId);
+    if (member) {
+      cancelPendingScrollReset?.();
+      handleEditMemberNotes(member);
+    }
+    else showToast?.('Không tìm thấy thẻ con để sửa ghi chép.', 'warning');
+  }, [cancelPendingScrollReset, memberNotesRequest, setMemberNotesRequest, activeNovelData?.id, activeTabLon,
+    activeTabNho, selectedEntity, collectionSubTab, handleEditMemberNotes, showToast]);
   React.useEffect(() => {
     if (!memberNotesEditTargetId || memberNotesEditTarget) return;
     handleCancelMemberNotesEdit();

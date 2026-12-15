@@ -1267,7 +1267,7 @@ export const AppEntityDetailNotes = memo(function AppEntityDetailNotes({
     : handleUpdateEntityInfo;
 
   return (
-    <div className="flex flex-col mt-4">
+    <div id="entity-detail-notes-section" className="flex flex-col mt-4 scroll-mt-24">
       <div className="flex justify-between items-end mb-6 pb-2 border-b border-slate-800/80">
         <div className="flex items-center gap-3">
           <div className="p-2 bg-amber-900/20 text-amber-500 rounded-lg border border-amber-700/30">

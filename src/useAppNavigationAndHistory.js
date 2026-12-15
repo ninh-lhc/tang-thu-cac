@@ -175,6 +175,7 @@ export function useAppNavigationAndHistory({
   return {
     handleNavigate,
     handleGoBack,
+    cancelPendingScrollReset,
     scrollAppContentToTop,
   };
 }

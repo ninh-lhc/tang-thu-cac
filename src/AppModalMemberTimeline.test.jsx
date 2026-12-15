@@ -23,10 +23,11 @@ function openMember(memberPatch = {}, milestoneId) {
   if (milestoneId) dest.milestoneId = milestoneId;
   const showToast = vi.fn();
   const onNavigate = vi.fn();
+  const onEditNotes = vi.fn();
   let view;
   function screen() {
     return <AppModalMemberTimeline profile={findEntityMemberInNovel(ref.current, dest)}
-      novelId="novel" activeNovelDataRef={ref} entityMap={buildEntityLinkMap(ref.current)} onNavigate={onNavigate}
+      onEditNotes={onEditNotes} novelId="novel" activeNovelDataRef={ref} entityMap={buildEntityLinkMap(ref.current)} onNavigate={onNavigate}
       editorProps={{ showToast, defaultChapterWhenNew: '12' }}
       updateActiveNovelData={(patch) => {
         ref.current = patchNovelData(ref.current, patch);
@@ -40,7 +41,7 @@ function openMember(memberPatch = {}, milestoneId) {
   const eventField = () => view.getByTestId('modal-milestone-root').querySelector('#milestone-event-editor');
   const member = () => findEntityMemberInNovel(ref.current, dest).member;
   if (!milestoneId) click('Dòng thời gian');
-  return { view, click, change, eventField, member, ref, dest, showToast, onNavigate, parent, sibling };
+  return { view, click, onEditNotes, change, eventField, member, ref, dest, showToast, onNavigate, parent, sibling };
 }
 
 describe('timeline của hồ sơ con', () => {
@@ -108,19 +109,13 @@ describe('timeline của hồ sơ con', () => {
     expect(view.queryByRole('button', { name: 'Hiện tại' })).toBeNull();
   });
 
-  it('edits only the opened child and renders level four headings after saving', () => {
-    const { click, view, change, member, ref, sibling } = openMember({ kind: 'trial' });
+  it('opens the detailed editor from the child profile without a second textbox', () => {
+    const { click, view, onEditNotes } = openMember({ kind: 'trial', info: '#### Điều kiện' });
     click('Ghi chép');
-    click('Sửa ghi chép');
-    const editor = view.getByLabelText('Ghi chép ban đầu');
-    expect(editor.value).toBe('Gặp [[Tiểu Bạch]].');
-    change(editor, '#### Điều kiện\nGặp [[Kim Long]].');
-    fireEvent.keyDown(editor, { key: 's', ctrlKey: true });
     expect(view.getByRole('heading', { level: 4, name: 'Điều kiện' })).toBeTruthy();
-    expect(member()).toMatchObject({ kind: 'trial', info: '#### Điều kiện\nGặp [[Kim Long]].' });
-    const parent = ref.current.data.a.b.entities[0];
-    expect(parent.info).toBeUndefined();
-    expect(parent.members[1]).toEqual(sibling);
+    click('Sửa ghi chép');
+    expect(onEditNotes).toHaveBeenCalledOnce();
+    expect(view.queryByRole('textbox')).toBeNull();
   });
 
   it('shows the latest milestone on Ghi chép and opens that milestone to edit', () => {

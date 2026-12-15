@@ -203,7 +203,8 @@ export function AppModalLayer({
           defaultChapterWhenNew: String(Math.max(0, parseInt(activeNovelData?.readingAnchorChapter ?? activeNovelData?.chaptersRead ?? 0, 10) || 0)),
         }}
         onClose={() => setEntityMemberQuickView?.(null)}
-        onOpenParentEntity={openEntityMemberParent}
+        onOpenParentEntity={() => openEntityMemberParent()}
+        onEditNotes={() => openEntityMemberParent(true)}
         currentContextDirHandle={currentContextDirHandleForMember || currentContextDirHandle}
         entityMap={entityMap}
         linkRegex={globalLinkRegex}

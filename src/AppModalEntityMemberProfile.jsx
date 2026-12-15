@@ -3,7 +3,7 @@
 // Nhãn hồ sơ lấy từ cấu hình của thẻ cha hoặc tab chứa thẻ.
 
 import React from 'react';
-import { Edit3, ExternalLink, Save, Shield, X } from 'lucide-react';
+import { Edit3, ExternalLink, Shield, X } from 'lucide-react';
 import { AsyncLocalImage, safeString } from './MasterUtils.jsx';
 import { FALLBACK_IMG } from './MasterEngines.js';
 import { DEFAULT_MEMBER_FIELD_LABELS } from './lib/entityMembers.js';
@@ -28,22 +28,13 @@ export function AppModalEntityMemberProfile({
   canViewTimelineCurrent = false,
   timelineCurrentLabel = '',
   onEditCurrentMilestone,
-  onSaveNotes,
+  onEditNotes,
   shownProfile = null,
   onOpenAvatar,
   children,
 }) {
   const isOpen = Boolean(profile?.member);
   const trapRef = useFocusTrap(isOpen);
-  const [draft, setDraft] = React.useState(null);
-  const dirty = draft && draft.text !== draft.original;
-  const cancelEdit = React.useCallback(() => {
-    if (!dirty || window.confirm('Bỏ thay đổi chưa lưu trong ghi chép thẻ con?')) setDraft(null);
-  }, [dirty]);
-  const dismiss = draft ? cancelEdit : onClose;
-  function saveNotes() {
-    if (dirty && onSaveNotes(draft.text, draft.original)) setDraft(null);
-  }
   const memberNotes = safeString(shownProfile?.notes != null ? shownProfile.notes : profile?.member?.info);
   const memberNotesHaveManyImages = (memberNotes.match(/local_image:/g) || []).length > 8;
   const memberNotesKey = `${profile?.memberId || profile?.member?.id || ''}:${notesMode}:${memberNotes}`;
@@ -57,11 +48,11 @@ export function AppModalEntityMemberProfile({
   React.useEffect(() => {
     if (!isOpen) return undefined;
     const onKeyDown = (event) => {
-      if (event.key === 'Escape') dismiss?.();
+      if (event.key === 'Escape') onClose?.();
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [isOpen, dismiss]);
+  }, [isOpen, onClose]);
 
   if (!isOpen) return null;
 
@@ -88,14 +79,7 @@ export function AppModalEntityMemberProfile({
       aria-modal="true"
       aria-label={`Hồ sơ ${panelTitle.toLowerCase()} ${memberName}`}
       onMouseDown={(event) => {
-        if (event.target === event.currentTarget) dismiss?.();
-      }}
-      onKeyDown={event => {
-        if (draft && (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 's') {
-          event.preventDefault();
-          event.stopPropagation();
-          saveNotes();
-        }
+        if (event.target === event.currentTarget) onClose?.();
       }}
     >
       <div
@@ -168,7 +152,7 @@ export function AppModalEntityMemberProfile({
           </div>
           <button
             type="button"
-            onClick={dismiss}
+            onClick={onClose}
             className="tt-kbd-focus rounded-lg p-2 text-slate-500 transition-colors hover:bg-slate-800 hover:text-slate-100"
             aria-label={`Đóng hồ sơ ${panelTitle.toLowerCase()}`}
           >
@@ -176,22 +160,6 @@ export function AppModalEntityMemberProfile({
           </button>
         </div>
 
-        {draft ? (
-          <div className="flex min-h-0 flex-1 flex-col gap-3 p-5 sm:px-6">
-            <label htmlFor="member-notes-edit" className="font-bold text-violet-200">Ghi chép ban đầu</label>
-            <textarea id="member-notes-edit" autoFocus value={draft.text}
-              onChange={e => setDraft({ ...draft, text: e.target.value })}
-              className="tt-kbd-focus min-h-0 flex-1 resize-none rounded-xl border border-slate-700 bg-slate-900/60 p-5 font-serif text-base leading-7 text-slate-100 focus:border-violet-400" />
-            <div className="flex flex-wrap items-center justify-end gap-3 text-sm">
-              <span className="mr-auto text-slate-400">Markdown · [[Tên thẻ]] · Ctrl+S để lưu</span>
-              <button type="button" className="tt-kbd-focus rounded-lg border border-slate-700 px-4 py-2 text-slate-200" onClick={cancelEdit}>Hủy</button>
-              <button type="button" disabled={!dirty} onClick={saveNotes}
-                className="tt-kbd-focus flex items-center gap-2 rounded-lg bg-violet-700 px-4 py-2 font-bold text-white hover:bg-violet-600 disabled:opacity-50">
-                <Save size={16} /> Lưu ghi chép
-              </button>
-            </div>
-          </div>
-        ) : <>
         <div className="flex gap-2 border-b border-slate-800 px-5 py-2">
           {[[false, 'Ghi chép'], [true, 'Dòng thời gian']].map(([timeline, label]) => (
             <button key={label} type="button" aria-pressed={showTimeline === timeline}
@@ -306,16 +274,12 @@ export function AppModalEntityMemberProfile({
           >
             Đóng
           </button>
-          {!showTimeline && onSaveNotes && (
-            <button type="button" onClick={() => {
-              const original = safeString(member.info);
-              setDraft({ original, text: original });
-            }} className="tt-kbd-focus flex h-10 items-center gap-2 rounded-lg bg-violet-700 px-4 text-sm font-bold text-white hover:bg-violet-600">
+          {!showTimeline && onEditNotes && (
+            <button type="button" onClick={onEditNotes} className="tt-kbd-focus flex h-10 items-center gap-2 rounded-lg bg-violet-700 px-4 text-sm font-bold text-white hover:bg-violet-600">
               <Edit3 size={15} /> {viewingCurrent ? 'Sửa ghi chép ban đầu' : 'Sửa ghi chép'}
             </button>
           )}
         </div>
-        </>}
       </div>
     </div>
   );

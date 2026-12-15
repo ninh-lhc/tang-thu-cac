@@ -138,11 +138,6 @@ export function AppModalMemberTimeline({
 
   return (
     <AppModalEntityMemberProfile {...profileProps} profile={profile}
-      onSaveNotes={(info, original) => commit(current =>
-        safeString(current.info) === original
-          ? { member: { ...current, info, updatedAt: Date.now() } }
-          : { error: 'Ghi chép đã thay đổi. Hãy sao chép bản nháp trước khi mở lại.' },
-      'Đã lưu ghi chép thẻ con.')}
       showTimeline={showTimeline} setShowTimeline={setShowTimeline}
       notesMode={activeNotesMode} onChangeNotesMode={setNotesMode}
       canViewTimelineCurrent={timelineProfile.hasTimelineCurrentView}

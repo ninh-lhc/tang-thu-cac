@@ -1699,7 +1699,8 @@ export default function App() {
   });
 
   const [entityMemberQuickViewDest, setEntityMemberQuickViewDest] = useState(null);
-  const { handleNavigate: navigateToEntity, handleGoBack } = useAppNavigationAndHistory({
+  const [memberNotesRequest, setMemberNotesRequest] = useState(null);
+  const { handleNavigate: navigateToEntity, handleGoBack, cancelPendingScrollReset } = useAppNavigationAndHistory({
     activeTabLon,
     activeTabNho,
     activeTabCon,
@@ -1748,15 +1749,15 @@ export default function App() {
     },
     [entityMap, navigateToEntity, selectedEntityId, setActiveTabLon, setActiveTabNho]
   );
-  const openEntityMemberParent = useCallback(() => {
+  const openEntityMemberParent = useCallback((editNotes = false) => {
     if (!entityMemberQuickView) return;
+    if (editNotes && (isEntityEditing || isEditingMode) &&
+      !window.confirm('Bạn đang chỉnh sửa nội dung khác. Bỏ thay đổi chưa lưu để mở ghi chép thẻ con?')) return;
+    const { lonId, nhoId, entityId, memberId } = entityMemberQuickView;
+    setMemberNotesRequest(editNotes ? { novelId: activeNovelData.id, lonId, nhoId, entityId, memberId } : null);
     setEntityMemberQuickViewDest(null);
-    navigateToEntity({
-      lonId: entityMemberQuickView.lonId,
-      nhoId: entityMemberQuickView.nhoId,
-      entityId: entityMemberQuickView.entityId,
-    });
-  }, [entityMemberQuickView, navigateToEntity]);
+    navigateToEntity({ lonId, nhoId, entityId });
+  }, [activeNovelData, entityMemberQuickView, isEntityEditing, isEditingMode, navigateToEntity]);
 
   const handleConfirmQuickCreate = async (name, path) => {
       const [lonId, nhoId] = path.split('|');
@@ -4104,6 +4105,9 @@ export default function App() {
   };
 
   const collectionSectionProps = {
+    cancelPendingScrollReset,
+    memberNotesRequest,
+    setMemberNotesRequest,
     tocRailExpanded: menu2Expanded,
     activeTabLon,
     activeTabNho,
